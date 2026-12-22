@@ -11,6 +11,10 @@ true
 written
 строка два
 true
+true
+[b.txt, привет.txt]
+item 000 item 099 item 199
+true
 cannot open missing.txt (code 2)
 {"name":"Скид","list":[1,2.5,true,null],"nested":{"a":"x\ny A"}}
 Скид

@@ -1221,14 +1221,14 @@ private fn sort_insertion<T>(items: []T, is_before: fn(T, T) -> bool)
 {
 	for index in 1..items.len
 	{
-		if !is_before(items.data[index], items.data[index - 1])
+		if !is_before(*(items.data + index), *(items.data + index - 1))
 		{
 			continue
 		}
 
 		let held = read_from(items.data + index)
 		var position = index
-		while position > 0 && is_before(held, items.data[position - 1])
+		while position > 0 && is_before(held, *(items.data + position - 1))
 		{
 			copy_memory(items.data + position, items.data + position - 1, size_of<T>())
 			position -= 1
@@ -1265,7 +1265,7 @@ private fn split_items<T>(items: []T, is_before: fn(T, T) -> bool) -> int
 	var count = 0
 	for index in 1..items.len
 	{
-		let is_less = is_before(data[index], data[0])
+		let is_less = is_before(*(data + index), *data)
 		swap_places(data + count + 1, data + index)
 		count += is_less as int
 	}
@@ -1279,7 +1279,7 @@ private fn skip_equal<T>(items: []T, is_before: fn(T, T) -> bool) -> int
 	var count = 1
 	for index in 1..items.len
 	{
-		let is_equal = !is_before(data[0], data[index])
+		let is_equal = !is_before(*data, *(data + index))
 		swap_places(data + count, data + index)
 		count += is_equal as int
 	}

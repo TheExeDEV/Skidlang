@@ -13,7 +13,7 @@ private const CHUNK_SIZE: int = 0x40000000
 private struct FindData
 {
 	attributes: u32
-	times: [3]u64
+	times: [6]u32
 	size_high: u32
 	size_low: u32
 	reserved: [2]u32

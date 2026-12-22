@@ -714,7 +714,13 @@ valueinfo emitter::add_function_call(const functioninfo& function, environmentin
 
 	std::map<std::string, const typeinfo*>& bindings = environment.types;
 	std::vector<valueinfo> values(function.parameters.size());
+	std::optional<valueinfo> object = receiver;
+	std::vector<int> guards;
 	bool has_failed = false;
+	if (object && object->is_owned && !values.empty())
+	{
+		object = get_borrowed(*object);
+	}
 
 	for (std::size_t index = 0; index < function.parameters.size(); ++index)
 	{
@@ -781,7 +787,13 @@ valueinfo emitter::add_function_call(const functioninfo& function, environmentin
 		}
 
 		has_failed = has_failed || values[index].type->kind == enumitem_type::Error;
+		if (!has_failed && index + 1 < values.size())
+		{
+			guards.push_back(add_guard(values[index]));
+		}
 	}
+
+	rem_guards(guards);
 
 	if (has_failed)
 	{
@@ -815,22 +827,22 @@ valueinfo emitter::add_function_call(const functioninfo& function, environmentin
 	signatureinfo signature = get_signature(function, environment, self);
 	std::vector<std::string> arguments;
 	std::string callee;
-	if (receiver && signature.self)
+	if (object && signature.self)
 	{
-		if (receiver->type->kind == enumitem_type::Interface)
+		if (object->type->kind == enumitem_type::Interface)
 		{
-			std::string fat = load(get_borrowed(*receiver)).text;
-			std::string object = add_value(std::format("extractvalue {{ ptr, ptr }} {}, 0", fat));
+			std::string fat = load(get_borrowed(*object)).text;
+			std::string target = add_value(std::format("extractvalue {{ ptr, ptr }} {}, 0", fat));
 			std::string table = add_value(std::format("extractvalue {{ ptr, ptr }} {}, 1", fat));
-			arguments.push_back("ptr " + object);
+			arguments.push_back("ptr " + target);
 			callee = add_value("load ptr, ptr " + add_offset(table, slot * priv::pointer_size));
 		}
 		else
 		{
-			arguments.push_back(get_receiver(*receiver, self, function.is_mutating, call.span));
+			arguments.push_back(get_receiver(*object, self, function.is_mutating, call.span));
 			bool is_dynamic =
-				slot >= 0 && parents.contains(receiver->type->kind == enumitem_type::Reference ? receiver->type->element->declaration
-																							   : receiver->type->declaration);
+				slot >= 0 && parents.contains(object->type->kind == enumitem_type::Reference ? object->type->element->declaration
+																							 : object->type->declaration);
 			if (is_dynamic || (slot >= 0 && function.is_abstract))
 			{
 				std::string table = add_value("load ptr, ptr " + arguments[0].substr(4));
@@ -940,6 +952,8 @@ valueinfo emitter::add_pointer_call(const valueinfo& callee, const expressioninf
 		arguments.push_back("ptr " + add_value(std::format("extractvalue {{ ptr, ptr }} {}, 1", pair)));
 	}
 
+	std::vector<int> guards;
+
 	for (std::size_t index = 0; index < type.arguments.size(); ++index)
 	{
 		valueinfo value = add_argument(*call.items[index + 1], type.arguments[index], type.modes[index]);
@@ -949,7 +963,13 @@ valueinfo emitter::add_pointer_call(const valueinfo& callee, const expressioninf
 		}
 
 		arguments.push_back(get_argument(value, type.arguments[index], type.modes[index], !is_closure));
+		if (index + 1 < type.arguments.size())
+		{
+			guards.push_back(add_guard(value));
+		}
 	}
+
+	rem_guards(guards);
 
 	return add_raw_call(target, signature, std::move(arguments));
 }
@@ -1424,7 +1444,9 @@ valueinfo emitter::add_construction(const expressioninfo& expression, const type
 
 	add_zero(memory.text, layout.size);
 	add_code(std::format("store ptr {}, ptr {}", add_table(type), memory.text));
+	int guard = add_memory_guard(memory.text);
 	add_initialization(type, memory.text, expression);
+	rem_guards({guard});
 
 	return make_owned(type, memory.text);
 }
@@ -1468,14 +1490,9 @@ void emitter::add_memberwise(const typeinfo* type, const std::string& address, c
 		}
 	}
 
-	add_code(std::format("call void {}(ptr {})",
-		add_generated("default:" + type->name,
-			[this, type]()
-			{
-				add_default_function(type);
-			}),
-		address));
 	std::set<std::string> given;
+	std::vector<std::pair<const fieldinfo*, valueinfo>> values;
+	std::vector<int> guards;
 
 	for (std::size_t index = 0; index + 1 < call.items.size(); ++index)
 	{
@@ -1515,13 +1532,31 @@ void emitter::add_memberwise(const typeinfo* type, const std::string& address, c
 			return;
 		}
 
-		std::string target = add_offset(address, field->offset);
-		if (field->syntax->fallback || is_default_constructible(field->type))
+		values.emplace_back(field, value);
+		if (index + 2 < call.items.size())
 		{
-			add_drop(field->type, target);
+			guards.push_back(add_guard(value));
+		}
+	}
+
+	rem_guards(guards);
+	add_code(std::format("call void {}(ptr {})",
+		add_generated("default:" + type->name,
+			[this, type]()
+			{
+				add_default_function(type);
+			}),
+		address));
+
+	for (const std::pair<const fieldinfo*, valueinfo>& entry : values)
+	{
+		std::string target = add_offset(address, entry.first->offset);
+		if (entry.first->syntax->fallback || is_default_constructible(entry.first->type))
+		{
+			add_drop(entry.first->type, target);
 		}
 
-		set_value(target, value);
+		set_value(target, entry.second);
 	}
 
 	for (const fieldinfo* field : own)

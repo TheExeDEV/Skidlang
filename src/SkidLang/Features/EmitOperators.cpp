@@ -105,7 +105,7 @@ valueinfo emitter::add_binary(const expressioninfo& expression, const typeinfo* 
 	}
 	else
 	{
-		left = add_expression(*expression.items[0], hint);
+		left = get_borrowed(add_expression(*expression.items[0], hint));
 		right = add_expression(*expression.items[1], left.type);
 	}
 

@@ -166,7 +166,7 @@ void emitter::apply_cleanup(const cleanupinfo& cleanup)
 	const localinfo local = frame.locals[static_cast<std::size_t>(cleanup.local)];
 	if (get_state(cleanup.local) == enumitem_state::Initialized)
 	{
-		add_drop(local.type, local.address);
+		add_local_drop(local);
 
 		return;
 	}
@@ -176,7 +176,7 @@ void emitter::apply_cleanup(const cleanupinfo& cleanup)
 	std::string second = make_label("kept");
 	add_branch(flag, first, second);
 	add_label(first);
-	add_drop(local.type, local.address);
+	add_local_drop(local);
 	add_jump(second);
 	add_label(second);
 }
@@ -208,6 +208,59 @@ int emitter::add_local(const std::string& name, const typeinfo* type, const std:
 	set_state(index, enumitem_state::Initialized);
 
 	return index;
+}
+
+int emitter::add_guard(const valueinfo& value)
+{
+	if (!value.is_owned || !is_droppable(value.type))
+	{
+		return -1;
+	}
+
+	std::string address = value.text;
+	if (!is_memory(value.type))
+	{
+		address = add_slot(value.type);
+		set_value(address, value);
+	}
+
+	return add_local("", value.type, address, false, false);
+}
+
+int emitter::add_memory_guard(const std::string& memory)
+{
+	int index = add_local("", get_pointer(get_simple(enumitem_type::Void)), memory, false, true);
+	localinfo& local = frame.locals[static_cast<std::size_t>(index)];
+	local.is_memory = true;
+	local.flag = make_name();
+	frame.allocations += std::format("\t{} = alloca i1\n", local.flag);
+	frame.scopes.back().cleanups.push_back({index, nullptr});
+	set_state(index, enumitem_state::Initialized);
+
+	return index;
+}
+
+void emitter::rem_guards(const std::vector<int>& guards)
+{
+	for (int guard : guards)
+	{
+		if (guard >= 0)
+		{
+			set_state(guard, enumitem_state::Moved);
+		}
+	}
+}
+
+void emitter::add_local_drop(const localinfo& local)
+{
+	if (local.is_memory)
+	{
+		add_core_call("heap_release", {make_value(local.type, local.address)}, {});
+
+		return;
+	}
+
+	add_drop(local.type, local.address);
 }
 
 int emitter::find_local(const std::string& name) const

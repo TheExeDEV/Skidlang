@@ -54,6 +54,16 @@ fn main()
 	let text = read_text(path).unwrap()
 	print(text.get_lines()[1])
 	print(delete_file(path))
+	print(create_directory("Listed"))
+	write_text("Listed\\b.txt", "").unwrap()
+	write_text("Listed\\привет.txt", "").unwrap()
+	var names = list_directory("Listed").unwrap()
+	names.sort()
+	print(names)
+	for index in 0..200 { names.add(String.from("item {index * 7919 % 200:03}")) }
+	names.sort()
+	print("{names[1]} {names[100]} {names[200]}")
+	print(delete_file("Listed\\b.txt") && delete_file("Listed\\привет.txt") && delete_directory("Listed"))
 	match read_text("missing.txt") { Ok(t) => print(t), Err(error) => print(error) }
 	let source = `{"name": "Скид", "list": [1, 2.5, true, null], "nested": {"a": "x\ny \u0041"}}`
 	let json = Json.parse(source).unwrap()

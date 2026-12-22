@@ -492,6 +492,7 @@ struct localinfo
 	bool is_mutable = false;
 	bool is_borrowed = false;
 	bool is_field = false;
+	bool is_memory = false;
 	int root = -1;
 	int loop_count = 0;
 	std::size_t depth = 0;
@@ -1008,6 +1009,10 @@ private:
 	void add_cleanup(std::size_t depth);
 	void apply_cleanup(const cleanupinfo& cleanup);
 	int add_local(const std::string& name, const typeinfo* type, const std::string& address, bool is_mutable, bool is_borrowed);
+	int add_guard(const valueinfo& value);
+	int add_memory_guard(const std::string& memory);
+	void rem_guards(const std::vector<int>& guards);
+	void add_local_drop(const localinfo& local);
 	int find_local(const std::string& name) const;
 	void set_state(int local, enumitem_state state);
 	enumitem_state get_state(int local) const;

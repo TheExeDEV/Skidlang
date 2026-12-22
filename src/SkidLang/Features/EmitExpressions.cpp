@@ -547,6 +547,7 @@ valueinfo emitter::add_variant(const typeinfo* type, const std::string& name, co
 	}
 
 	std::string slot = add_slot(type);
+	std::vector<int> guards;
 	add_code(std::format("store {} {}, ptr {}", get_llvm(layout.underlying), variant->tag, slot));
 
 	for (std::size_t index = 0; index < count; ++index)
@@ -560,7 +561,13 @@ valueinfo emitter::add_variant(const typeinfo* type, const std::string& name, co
 		}
 
 		set_value(add_offset(slot, layout.payload_offset + field.offset), value);
+		if (index + 1 < count)
+		{
+			guards.push_back(add_guard(value));
+		}
 	}
+
+	rem_guards(guards);
 
 	return make_owned(type, slot);
 }
@@ -825,6 +832,7 @@ valueinfo emitter::add_array(const expressioninfo& expression, const typeinfo* e
 	}
 
 	std::vector<valueinfo> values;
+	std::vector<int> guards;
 
 	for (const expression_ptr& item : expression.items)
 	{
@@ -841,8 +849,13 @@ valueinfo emitter::add_array(const expressioninfo& expression, const typeinfo* e
 		}
 
 		values.push_back(value);
+		if (values.size() < expression.items.size())
+		{
+			guards.push_back(add_guard(value));
+		}
 	}
 
+	rem_guards(guards);
 	const typeinfo* type = get_array(element, static_cast<std::int64_t>(values.size()));
 	std::string slot = add_slot(type);
 
