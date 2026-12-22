@@ -26,5 +26,5 @@ jobs:
 
       - name: Probe
         run: |
-          text="$(wine --version; WINEDEBUG=-all build/skid run Probe.skid 2>&1)" || true
+          text="$(wine --version; WINEDEBUG=-all build/skid run probe/Probe.skid 2>&1)" || true
           echo "::error::${text//$'\n'/%0A}"
