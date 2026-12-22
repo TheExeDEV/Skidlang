@@ -1,0 +1,1 @@
+error: this is a set of projects, choose one of them or use 'crater build'

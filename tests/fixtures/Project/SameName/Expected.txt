@@ -1,0 +1,1 @@
+error: 'get_name' is in both 'First' and 'Second', write 'First.get_name' or 'Second.get_name'

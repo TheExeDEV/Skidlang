@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.28)
-project(SkidLang VERSION 0.0.2 LANGUAGES CXX)
+project(SkidLang VERSION 0.0.3 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +24,8 @@ add_custom_command(
 
 add_executable(skid ${skid_sources} ${embedded_source})
 target_include_directories(skid PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated src/SkidLang)
+target_include_directories(skid SYSTEM PRIVATE third_party/tomlplusplus/include)
+target_compile_definitions(skid PRIVATE TOML_EXCEPTIONS=0 TOML_ENABLE_FORMATTERS=0)
 
 if(MSVC)
 	target_compile_options(skid PRIVATE /W4 /utf-8)

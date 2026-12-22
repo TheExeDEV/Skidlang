@@ -17,7 +17,7 @@ int invoke_run(const argumentsinfo& arguments)
 
 	if (manifest.value.options.output != enumitem_output::Executable)
 	{
-		return show_failure("only programs can be run, use 'build' for a dll or a driver");
+		return show_failure("only programs can be run, use 'build' for a dll or a driver and 'test' for a package");
 	}
 
 	result<artifactinfo> artifact = builds::make_artifact(manifest.value, false);

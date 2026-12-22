@@ -1,0 +1,4 @@
+[package]
+name = "local/broken"
+version = "1.0.0"
+type = exe

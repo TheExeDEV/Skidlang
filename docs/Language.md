@@ -444,28 +444,11 @@ fn main()
 
 ## Modules
 
-`import Tools.Text` reads `src/Tools/Text.skid`. `private` hides a declaration from other modules. A project dependency is another directory with a `Skid.toml`:
+`import Tools.Text` reads `src/Tools/Text.skid`. `private` hides a declaration from other modules.
 
-```toml
-[package]
-name = "game"
-version = "0.1.0"
-type = "exe"
+The names of an imported module can be used directly, as `trim(text)`, or through the module, as `Text.trim(text)`. When two imported modules have the same name, the second form is required.
 
-[dependencies]
-Engine = "../Engine"
-
-[build]
-windowed = true
-```
-
-| Key | Values |
-| --- | --- |
-| `package.type` | `exe`, `dll`, `driver` |
-| `build.windowed` | `true` hides the console window |
-| `build.bounds_checks` | `false` removes index checks |
-| `build.cpu` | the oldest processor to support, `x86-64-v2` by default |
-| `build.libraries` | extra `.lib` files |
+The project file and packages are described in [Projects](Projects.md).
 
 ## Libraries for other languages
 

@@ -1,0 +1,4 @@
+struct Reader
+{
+	name: str = "json reader"
+}

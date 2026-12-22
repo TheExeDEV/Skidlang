@@ -965,7 +965,7 @@ void emitter::add_entry()
 	{
 		add_test_entry();
 	}
-	else
+	else if (space.get_options().output != enumitem_output::Package)
 	{
 		(this->*relevant_entries.at(space.get_options().output))();
 	}

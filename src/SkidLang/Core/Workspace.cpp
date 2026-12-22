@@ -17,8 +17,10 @@ namespace priv
 constexpr std::string_view source_directory = "src";
 constexpr std::string_view library_prefix = "Std.";
 
-const std::unordered_map<enumitem_output, std::string_view> relevant_conditions = {
-	{enumitem_output::Executable, "program"}, {enumitem_output::Library, "library"}, {enumitem_output::Driver, "kernel"}};
+const std::unordered_map<enumitem_output, std::string_view> relevant_conditions = {{enumitem_output::Executable, "program"},
+	{enumitem_output::Library, "library"}, {enumitem_output::Driver, "kernel"}, {enumitem_output::Package, "program"}};
+
+std::filesystem::path get_source_directory(const manifestinfo& manifest);
 }
 }
 
@@ -40,12 +42,12 @@ const std::vector<std::unique_ptr<moduleinfo>>& workspace::get_modules() const
 
 const moduleinfo* workspace::get_core() const
 {
-	return known.at(PROJECT_CORE_MODULE);
+	return core;
 }
 
 const moduleinfo* workspace::get_entry() const
 {
-	return known.at(manifest.entry);
+	return entry;
 }
 
 const optionsinfo& workspace::get_options() const
@@ -55,124 +57,197 @@ const optionsinfo& workspace::get_options() const
 
 result<emptyinfo> workspace::read_modules()
 {
-	read_module(PROJECT_CORE_MODULE, {}, false);
-	read_module(manifest.entry, {}, true);
+	result<std::map<std::string, std::filesystem::path>> directories = manifests::read_packages(manifest);
+	if (!directories.state)
+	{
+		output.add_error({}, directories.message);
+
+		return result<emptyinfo>::make_failure(directories.message);
+	}
+
+	installed = std::move(directories.value);
+	const packageinfo& root = packages.emplace(manifest.root.lexically_normal(), packageinfo{{}, manifest}).first->second;
+	core = read_module(root, PROJECT_CORE_MODULE, {});
+	entry = read_module(root, manifest.entry, {});
 	std::filesystem::path directory = manifest.root / priv::source_directory;
 	std::error_code error;
 	if (manifest.options.is_test && std::filesystem::is_directory(directory, error))
 	{
-		for (const std::filesystem::directory_entry& entry : std::filesystem::recursive_directory_iterator(directory, error))
+		for (const std::filesystem::directory_entry& file : std::filesystem::recursive_directory_iterator(directory, error))
 		{
-			if (entry.path().extension() != PROJECT_SOURCE_EXTENSION)
+			if (file.path().extension() != PROJECT_SOURCE_EXTENSION)
 			{
 				continue;
 			}
 
 			std::string name;
 
-			for (const std::filesystem::path& part : entry.path().lexically_relative(directory).replace_extension())
+			for (const std::filesystem::path& part : file.path().lexically_relative(directory).replace_extension())
 			{
 				name += (name.empty() ? "" : ".") + part.string();
 			}
 
-			read_module(name, {}, true);
+			read_module(root, name, {});
 		}
 	}
 
 	return output.has_errors() ? result<emptyinfo>::make_failure("the program has errors") : result<emptyinfo>::make_success({});
 }
 
-result<sourceinfo> workspace::find_source(const std::string& name) const
+result<const packageinfo*> workspace::find_package(const packageinfo& owner, const dependencyinfo& dependency)
+{
+	const std::map<std::string, std::filesystem::path>::const_iterator known_path = installed.find(dependency.package);
+	std::filesystem::path directory = known_path != installed.end() ? known_path->second : dependency.path;
+	if (directory.empty())
+	{
+		return result<const packageinfo*>::make_failure(
+			std::format("package '{}' is not installed, run 'crater install'", dependency.package));
+	}
+
+	const std::map<std::filesystem::path, packageinfo>::const_iterator found = packages.find(directory);
+	if (found != packages.end())
+	{
+		return result<const packageinfo*>::make_success(&found->second);
+	}
+
+	result<manifestinfo> loaded = manifests::read_manifest(directory);
+	if (!loaded.state)
+	{
+		return result<const packageinfo*>::make_failure(std::format("package '{}': {}", dependency.package, loaded.message));
+	}
+
+	std::string name = owner.name.empty() ? dependency.name : owner.name + "." + dependency.name;
+
+	return result<const packageinfo*>::make_success(
+		&packages.emplace(directory, packageinfo{std::move(name), std::move(loaded.value)}).first->second);
+}
+
+result<targetinfo> workspace::find_target(const packageinfo& owner, const std::string& name)
 {
 	if (name.starts_with(priv::library_prefix))
 	{
-		for (const embeddedinfo& entry : embedded::get_library())
-		{
-			if (entry.name == name)
-			{
-				return result<sourceinfo>::make_success({std::format("<{}>", name), std::string(entry.text)});
-			}
-		}
-
-		return result<sourceinfo>::make_failure(std::format("the standard library has no module '{}'", name));
+		return result<targetinfo>::make_success({nullptr, name, std::format("<{}>", name)});
 	}
 
-	std::filesystem::path relative;
-	std::filesystem::path root = manifest.root / priv::source_directory;
-	std::size_t start = 0;
-
-	while (start <= name.size())
+	std::size_t split = std::min(name.find('.'), name.size());
+	std::string first = name.substr(0, split);
+	std::string rest = name.substr(std::min(split + 1, name.size()));
+	const packageinfo* package = &owner;
+	const std::vector<dependencyinfo>::const_iterator dependency =
+		std::ranges::find(owner.manifest.dependencies, first, &dependencyinfo::name);
+	if (dependency != owner.manifest.dependencies.end())
 	{
-		std::size_t end = std::min(name.find('.', start), name.size());
-		std::string part = name.substr(start, end - start);
-		bool is_first = start == 0;
-		start = end + 1;
-		const std::vector<dependencyinfo>::const_iterator dependency = std::ranges::find_if(manifest.dependencies,
-			[&](const dependencyinfo& entry)
-			{
-				return entry.name == part;
-			});
-		if (is_first && dependency != manifest.dependencies.end())
+		result<const packageinfo*> found = find_package(owner, *dependency);
+		if (!found.state)
 		{
-			root = dependency->path / priv::source_directory;
+			return result<targetinfo>::make_failure(found.message);
 		}
-		else
-		{
-			relative /= part;
-		}
-	}
 
-	std::error_code error;
-	if (!std::filesystem::is_directory(root, error))
+		package = found.value;
+	}
+	else
 	{
-		root = manifest.root;
+		rest = name;
 	}
 
-	std::filesystem::path path = root / relative;
+	std::string module = rest.empty() ? package->manifest.entry : rest;
+	std::string path = module;
+	std::ranges::replace(path, '.', '/');
 	path += PROJECT_SOURCE_EXTENSION;
-	result<std::string> text = files::read_text(path);
-	if (!text.state)
-	{
-		return result<sourceinfo>::make_failure(std::format("cannot find module '{}', expected it at {}", name, path.string()));
-	}
+	bool is_entry = module == package->manifest.entry;
+	targetinfo target;
+	target.package = package;
+	target.path = (priv::get_source_directory(package->manifest) / path).make_preferred().string();
+	target.name = package->name.empty() ? module : is_entry ? package->name : package->name + "." + module;
 
-	return result<sourceinfo>::make_success({path.string(), std::move(text.value)});
+	return result<targetinfo>::make_success(std::move(target));
 }
 
-moduleinfo* workspace::read_module(const std::string& name, const spaninfo& span, bool is_root)
+result<std::string> workspace::read_source(const targetinfo& target) const
 {
-	const std::unordered_map<std::string, moduleinfo*>::const_iterator found = known.find(name);
+	if (target.package)
+	{
+		result<std::string> text = files::read_text(target.path);
+
+		return text.state
+				   ? text
+				   : result<std::string>::make_failure(std::format("cannot find module '{}', expected it at {}", target.name, target.path));
+	}
+
+	for (const embeddedinfo& module : embedded::get_library())
+	{
+		if (module.name == target.name)
+		{
+			return result<std::string>::make_success(std::string(module.text));
+		}
+	}
+
+	return result<std::string>::make_failure(std::format("the standard library has no module '{}'", target.name));
+}
+
+moduleinfo* workspace::read_module(const packageinfo& owner, const std::string& name, const spaninfo& span)
+{
+	result<targetinfo> target = find_target(owner, name);
+	if (!target.state)
+	{
+		output.add_error(span, target.message);
+
+		return nullptr;
+	}
+
+	const std::unordered_map<std::string, moduleinfo*>::const_iterator found = known.find(target.value.path);
 	if (found != known.end())
 	{
 		return found->second;
 	}
 
-	result<sourceinfo> source = find_source(name);
+	result<std::string> source = read_source(target.value);
 	if (!source.state)
 	{
 		output.add_error(span, source.message);
-		known[name] = nullptr;
+		known[target.value.path] = nullptr;
 
 		return nullptr;
 	}
 
-	int file = output.add_source(source.value.path, std::move(source.value.text));
+	std::string unique = target.value.name;
+
+	while (!names.insert(unique).second)
+	{
+		unique += "'";
+	}
+
+	int file = output.add_source(target.value.path, std::move(source.value));
 	std::string text = output.get_source(file).text;
 	lexer scanner(output, file, text);
 	parser reader(output, scanner.read_tokens());
-	std::unique_ptr<moduleinfo> module = reader.read_module(name, source.value.path, conditions);
-	module->is_root = is_root;
+	std::unique_ptr<moduleinfo> module = reader.read_module(std::move(unique), target.value.path, conditions);
+	const packageinfo& package = target.value.package ? *target.value.package : owner;
+	module->is_root = target.value.package && package.name.empty();
 	moduleinfo* stored = module.get();
-	known[name] = stored;
+	known[target.value.path] = stored;
 	modules.push_back(std::move(module));
 
-	for (importinfo& entry : stored->imports)
+	for (importinfo& nested : stored->imports)
 	{
-		bool is_nested_root = is_root && !entry.path.starts_with(priv::library_prefix);
-		entry.module = read_module(entry.path, entry.span, is_nested_root);
+		nested.module = read_module(package, nested.path, nested.span);
 	}
 
 	return stored;
+}
+
+namespace
+{
+namespace priv
+{
+std::filesystem::path get_source_directory(const manifestinfo& manifest)
+{
+	std::error_code error;
+	std::filesystem::path directory = manifest.root / source_directory;
+
+	return std::filesystem::is_directory(directory, error) ? directory : manifest.root;
+}
+}
 }
 
 }

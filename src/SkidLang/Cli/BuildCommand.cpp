@@ -17,6 +17,11 @@ int invoke_build(const argumentsinfo& arguments)
 		return show_failure(manifest.message);
 	}
 
+	if (manifest.value.options.output == enumitem_output::Package)
+	{
+		return show_failure("a package is built together with the project that imports it, use 'check' or 'test' here");
+	}
+
 	return show_artifact(builds::make_artifact(manifest.value, false));
 }
 
@@ -48,7 +53,7 @@ int invoke_clean(const argumentsinfo& arguments)
 	}
 
 	std::error_code error;
-	std::filesystem::remove_all(manifest.value.root / "build", error);
+	std::filesystem::remove_all(manifest.value.root / PROJECT_BUILD_DIRECTORY, error);
 
 	return error ? show_failure(error.message()) : 0;
 }

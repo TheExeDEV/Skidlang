@@ -1,0 +1,4 @@
+[package]
+name = "skid/echo-driver"
+version = "0.1.0"
+type = "driver"

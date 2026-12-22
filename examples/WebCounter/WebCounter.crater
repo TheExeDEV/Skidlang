@@ -1,0 +1,4 @@
+[package]
+name = "skid/web-counter"
+version = "0.1.0"
+type = "exe"

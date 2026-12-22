@@ -4,6 +4,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- The MIT license.
+
+## [0.0.3] - 2026-12-22
+
+### Added
+
+- Packages: `type = "package"`, `skid new name --package` and dependencies installed by `crater`.
+- An error when two imported modules have the same name and the code does not say which one it means.
+
+### Changed
+
+- The project file is `<name>.crater` instead of `Skid.toml`. The syntax is still TOML.
+- `skid test` runs only the tests of the project and not the tests of its dependencies.
+
+### Fixed
+
+- Modules of a dependency can import their neighbours and packages of their own.
+
 ## [0.0.2] - 2026-12-22
 
 ### Added

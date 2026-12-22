@@ -1,0 +1,7 @@
+[package]
+name = "skid/shapes"
+version = "1.0.0"
+type = "package"
+
+[dependencies]
+text = "skid/text^1"

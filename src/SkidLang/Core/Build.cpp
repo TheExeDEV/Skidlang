@@ -15,7 +15,6 @@ namespace
 {
 namespace priv
 {
-constexpr std::string_view build_directory = "build";
 constexpr std::string_view target_triple = "x86_64-pc-windows-msvc";
 constexpr std::string_view entry_symbol = "skid_entry";
 constexpr std::string_view default_processor = "x86-64-v2";
@@ -84,7 +83,7 @@ result<artifactinfo> make_artifact(const manifestinfo& manifest, bool is_check_o
 	}
 
 	std::string profile = manifest.options.is_test ? "test" : manifest.options.is_release ? "release" : "debug";
-	std::filesystem::path directory = manifest.root / priv::build_directory / profile;
+	std::filesystem::path directory = manifest.root / PROJECT_BUILD_DIRECTORY / profile;
 	std::filesystem::path work = directory / "work" / manifest.name;
 	artifact.path =
 		directory / (manifest.name + std::string(manifest.options.is_test ? ".exe" : enum_output::get_extension(manifest.options.output)));

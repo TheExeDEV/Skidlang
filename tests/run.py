@@ -21,7 +21,7 @@ SERVER_PORT = 8080
 SERVER_ATTEMPTS = 60
 EXPECTED_CODES = {"Panic": 101, "Overflow": 101}
 EXPECTED_UNIT_TEXTS = ("ok      adds numbers", "FAILED  fails on purpose", "FAILED  leaks on purpose, 1 blocks leaked", "1 passed, 2 failed")
-TEMPLATE_FLAGS = {"Program": (), "Library": ("--dll",), "Driver": ("--driver",), "Web": ("--web",)}
+TEMPLATE_FLAGS = {"Program": (), "Library": ("--dll",), "Driver": ("--driver",), "Web": ("--web",), "Package": ("--package",)}
 TEMPLATE_SUFFIXES = {"Program": ".exe", "Library": ".dll", "Driver": ".sys", "Web": ".exe"}
 
 
@@ -97,6 +97,29 @@ def test_template(skid, name, directory):
 		check_equal(b"MZ", artifact.read_bytes()[:2])
 
 
+def test_package(skid, directory):
+	code, text = run_process([skid, "new", "JsonTools", "--package"], directory)
+	check_equal((0, ""), (code, text if code else ""))
+	code, text = run_process([skid, "test", directory / "JsonTools"])
+	check_equal(0, code)
+	check_contains("1 passed, 0 failed", text)
+	code, text = run_process([skid, "build", directory / "JsonTools"])
+	check_equal(1, code)
+	check_contains("a package is built together with", text)
+
+
+def test_project(skid, source, directory):
+	target = directory / source.name
+	shutil.copytree(source, target)
+	expected = (source / "Expected.txt").read_text("utf-8").strip()
+	code, text = run_process([skid, "run", target])
+	if expected.startswith("error: "):
+		check_equal(1, code)
+		check_contains(expected.removeprefix("error: "), text.replace("\\", "/"))
+	else:
+		check_equal((0, expected), (code, text.strip()))
+
+
 def test_library(skid, directory):
 	test_template(skid, "Library", directory)
 	shutil.copy(directory / "Sample" / "build" / "release" / "Sample.dll", directory)
@@ -163,12 +186,16 @@ def get_cases(skid):
 	for source in sorted(EXAMPLES.iterdir()) if EXAMPLES.exists() else ():
 		cases[f"Example/{source.name}"] = lambda directory, source=source: test_example(skid, source, directory)
 
+	for source in sorted((FIXTURES / "Project").iterdir()):
+		cases[f"Project/{source.name}"] = lambda directory, source=source: test_project(skid, source, directory)
+
 	for source in DOCUMENTS:
 		cases[f"Document/{source.stem}"] = lambda directory, source=source: test_document(skid, source, directory)
 
 	cases["Unit/Suite"] = lambda directory: test_unit(skid, FIXTURES / "Unit" / "Suite.skid", directory)
 	cases["Template/Program"] = lambda directory: test_template(skid, "Program", directory)
 	cases["Template/Driver"] = lambda directory: test_template(skid, "Driver", directory)
+	cases["Template/Package"] = lambda directory: test_package(skid, directory)
 	cases["Template/Library"] = lambda directory: test_library(skid, directory)
 	cases["Template/Web"] = lambda directory: test_server(skid, directory)
 	return cases

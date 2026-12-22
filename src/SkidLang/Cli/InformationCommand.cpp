@@ -33,13 +33,14 @@ int invoke_version(const argumentsinfo&)
 int invoke_help(const argumentsinfo&)
 {
 	std::printf("%s %s\n\n"
-				"  new <name> [--dll | --driver | --web]   create a project\n"
+				"  new <name> [--dll | --driver | --web | --package]\n"
+				"                                          create a project\n"
 				"  build [path] [--release]                build a project or a single file\n"
 				"  run [path] [--release] [-- arguments]   build and run\n"
 				"  test [path]                             run the 'test' blocks\n"
 				"  check [path]                            look for errors without building\n"
 				"  clean [path]                            delete build files\n"
-				"  doctor                                  check that LLVM is installed\n"
+				"  doctor                                  show the compiler and the linker in use\n"
 				"  version                                 show the version\n\n"
 				"  --verbose shows the commands of LLVM\n",
 		PROJECT_NAME, BUILD_VERSION);

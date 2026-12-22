@@ -1,0 +1,3 @@
+import text
+
+fn describe() -> String => String.from("shapes with {text.describe()}")

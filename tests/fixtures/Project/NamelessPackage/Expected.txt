@@ -1,0 +1,1 @@
+error: NamelessPackage.crater:6: 'fast-math' in [dependencies]: the name is used in 'import'

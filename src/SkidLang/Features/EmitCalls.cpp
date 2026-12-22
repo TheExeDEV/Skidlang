@@ -177,7 +177,7 @@ const moduleinfo* emitter::find_module(const std::string& alias, const moduleinf
 	return nullptr;
 }
 
-const declarationinfo* emitter::find_declaration(const std::string& name, const moduleinfo* module) const
+const declarationinfo* emitter::find_declaration(const std::string& name, const moduleinfo* module)
 {
 	if (!module)
 	{
@@ -190,6 +190,9 @@ const declarationinfo* emitter::find_declaration(const std::string& name, const 
 		return own->second;
 	}
 
+	const importinfo* source = nullptr;
+	const declarationinfo* imported = nullptr;
+
 	for (const importinfo& entry : module->imports)
 	{
 		if (!entry.module)
@@ -198,10 +201,26 @@ const declarationinfo* emitter::find_declaration(const std::string& name, const 
 		}
 
 		const std::unordered_map<std::string, const declarationinfo*>::const_iterator found = entry.module->symbols.find(name);
-		if (found != entry.module->symbols.end() && !found->second->is_private)
+		if (found == entry.module->symbols.end() || found->second->is_private || found->second == imported)
 		{
-			return found->second;
+			continue;
 		}
+
+		if (!imported)
+		{
+			source = &entry;
+			imported = found->second;
+		}
+		else if (known_symbols.insert(std::format("ambiguous:{}:{}", module->name, name)).second)
+		{
+			add_failure(entry.span, std::format("'{}' is in both '{}' and '{}', write '{}.{}' or '{}.{}'", name, source->path, entry.path,
+										source->alias, name, entry.alias, name));
+		}
+	}
+
+	if (imported)
+	{
+		return imported;
 	}
 
 	const std::unordered_map<std::string, const declarationinfo*>& core = space.get_core()->symbols;

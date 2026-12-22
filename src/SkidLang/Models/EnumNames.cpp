@@ -11,11 +11,11 @@ namespace
 {
 namespace priv
 {
-const std::unordered_map<std::string_view, enumitem_output> relevant_names = {
-	{"exe", enumitem_output::Executable}, {"dll", enumitem_output::Library}, {"driver", enumitem_output::Driver}};
+const std::unordered_map<std::string_view, enumitem_output> relevant_names = {{"exe", enumitem_output::Executable},
+	{"dll", enumitem_output::Library}, {"driver", enumitem_output::Driver}, {"package", enumitem_output::Package}};
 
-const std::unordered_map<enumitem_output, std::string_view> relevant_extensions = {
-	{enumitem_output::Executable, ".exe"}, {enumitem_output::Library, ".dll"}, {enumitem_output::Driver, ".sys"}};
+const std::unordered_map<enumitem_output, std::string_view> relevant_extensions = {{enumitem_output::Executable, ".exe"},
+	{enumitem_output::Library, ".dll"}, {enumitem_output::Driver, ".sys"}, {enumitem_output::Package, ""}};
 }
 }
 

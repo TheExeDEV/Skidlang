@@ -171,7 +171,8 @@ enum class enumitem_output
 {
 	Executable,
 	Library,
-	Driver
+	Driver,
+	Package
 };
 
 struct spaninfo
@@ -585,18 +586,32 @@ struct optionsinfo
 struct dependencyinfo
 {
 	std::string name;
+	std::string package;
 	std::filesystem::path path;
 };
 
 struct manifestinfo
 {
 	std::filesystem::path root;
+	std::filesystem::path packages;
 	std::string name;
-	std::string version;
 	std::string entry;
 	optionsinfo options;
 	std::vector<dependencyinfo> dependencies;
 	std::vector<std::string> libraries;
+};
+
+struct packageinfo
+{
+	std::string name;
+	manifestinfo manifest;
+};
+
+struct targetinfo
+{
+	const packageinfo* package = nullptr;
+	std::string name;
+	std::string path;
 };
 
 struct argumentsinfo
@@ -806,10 +821,17 @@ private:
 	const manifestinfo& manifest;
 	std::vector<std::unique_ptr<moduleinfo>> modules;
 	std::unordered_map<std::string, moduleinfo*> known;
+	std::map<std::filesystem::path, packageinfo> packages;
+	std::map<std::string, std::filesystem::path> installed;
+	std::set<std::string> names;
 	std::set<std::string> conditions;
+	const moduleinfo* core = nullptr;
+	const moduleinfo* entry = nullptr;
 
-	result<sourceinfo> find_source(const std::string& name) const;
-	moduleinfo* read_module(const std::string& name, const spaninfo& span, bool is_root);
+	result<const packageinfo*> find_package(const packageinfo& owner, const dependencyinfo& dependency);
+	result<targetinfo> find_target(const packageinfo& owner, const std::string& name);
+	result<std::string> read_source(const targetinfo& target) const;
+	moduleinfo* read_module(const packageinfo& owner, const std::string& name, const spaninfo& span);
 };
 
 class emitter
@@ -888,7 +910,7 @@ private:
 	std::string get_llvm(const typeinfo* type);
 	std::string get_storage(const typeinfo* type);
 
-	const declarationinfo* find_declaration(const std::string& name, const moduleinfo* module) const;
+	const declarationinfo* find_declaration(const std::string& name, const moduleinfo* module);
 	const declarationinfo* find_exported(const std::string& name, const moduleinfo* module) const;
 	const moduleinfo* find_module(const std::string& alias, const moduleinfo* module) const;
 	std::optional<methodinfo> find_method(const typeinfo* type, const std::string& name, const expressioninfo* call = nullptr);
@@ -1170,6 +1192,9 @@ namespace manifests
 {
 result<manifestinfo> read_manifest(const std::filesystem::path& directory);
 result<manifestinfo> make_script(const std::filesystem::path& file);
+result<std::map<std::string, std::filesystem::path>> read_packages(const manifestinfo& manifest);
+std::string make_package_name(std::string_view name);
+result<std::filesystem::path> find_manifest(const std::filesystem::path& directory);
 result<std::filesystem::path> find_root(const std::filesystem::path& start);
 }
 

@@ -1,6 +1,0 @@
-[package]
-name = "EchoDriver"
-version = "0.1.0"
-type = "driver"
-
-[dependencies]

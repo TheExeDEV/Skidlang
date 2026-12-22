@@ -1,0 +1,9 @@
+fn make_greeting(name: str) -> String
+{
+	return String.from("Hello, {name}!")
+}
+
+test "makes a greeting"
+{
+	assert(make_greeting("world") == "Hello, world!")
+}
