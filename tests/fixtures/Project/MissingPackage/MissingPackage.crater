@@ -3,4 +3,4 @@ name = "local/missingpackage"
 version = "1.0.0"
 
 [dependencies]
-Json = "skid/json^1"
+Json = "theexedev/json^1"

@@ -1,4 +1,4 @@
 [package]
-name = "skid/echo-driver"
-version = "0.1.0"
+name = "theexedev/echo-driver"
+version = "0.0.1"
 type = "driver"

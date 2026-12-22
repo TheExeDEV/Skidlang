@@ -1,6 +1,6 @@
 [package]
-name = "skid/window"
-version = "0.1.0"
+name = "theexedev/window"
+version = "0.0.1"
 type = "exe"
 
 [build]

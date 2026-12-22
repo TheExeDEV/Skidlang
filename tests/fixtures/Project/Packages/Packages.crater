@@ -5,6 +5,6 @@ type = "exe"
 description = "Read by crater"
 
 [dependencies]
-Json = "skid/json^1"
-shapes = "registry#skid/shapes^1.2.3"
+Json = "theexedev/json^1"
+shapes = "registry#theexedev/shapes^1.2.3"
 Near = "local/near@path:Near"

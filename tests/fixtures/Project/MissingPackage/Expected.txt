@@ -1,1 +1,1 @@
-error: package 'skid/json' is not installed, run 'crater install'
+error: package 'theexedev/json' is not installed, run 'crater install'

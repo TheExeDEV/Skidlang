@@ -16,7 +16,7 @@ A project is a directory with one `.crater` file. The file uses the TOML syntax 
 ```toml
 [package]
 name = "me/game"
-version = "0.1.0"
+version = "0.0.1"
 type = "exe"
 
 [build]
@@ -24,7 +24,7 @@ windowed = true
 
 [dependencies]
 Engine = "me/engine@path:../Engine"
-Json = "skid/json^1"
+Json = "theexedev/json^1"
 ```
 
 | Key in `[package]` | Meaning |

@@ -1,4 +1,4 @@
 [package]
-name = "skid/echo-client"
-version = "0.1.0"
+name = "theexedev/echo-client"
+version = "0.0.1"
 type = "exe"
