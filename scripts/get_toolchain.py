@@ -1,4 +1,5 @@
 import argparse
+import compression.zstd
 import hashlib
 import pathlib
 import shutil
@@ -14,6 +15,7 @@ NAME = f"clang+llvm-{VERSION}-x86_64-pc-windows-msvc"
 URL = f"https://github.com/llvm/llvm-project/releases/download/llvmorg-{VERSION}/{NAME}.tar.zst"
 DIGEST = "1a3f2f998e230b5791cc4e2bfe11a1f7c07fe42c96ff44f227c9db0bedfaf091"
 TOOLS = ("clang.exe", "lld-link.exe")
+WINDOW_OPTIONS = {compression.zstd.DecompressionParameter.window_log_max: 31}
 
 
 def download_archive(target):
@@ -28,7 +30,7 @@ def download_archive(target):
 
 
 def extract_tools(archive, output):
-	with tarfile.open(archive, "r:zst") as reader:
+	with compression.zstd.open(archive, "rb", options=WINDOW_OPTIONS) as stream, tarfile.open(fileobj=stream, mode="r:") as reader:
 		for tool in TOOLS:
 			with reader.extractfile(f"{NAME}/bin/{tool}") as source, (output / tool).open("wb") as target:
 				shutil.copyfileobj(source, target)

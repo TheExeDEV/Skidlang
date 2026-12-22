@@ -211,6 +211,12 @@ def run_case(action):
 	return None
 
 
+def show_annotation(name, message):
+	if os.environ.get("GITHUB_ACTIONS") == "true":
+		text = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+		print(f"::error title={name}::{text}")
+
+
 def main():
 	reader = argparse.ArgumentParser()
 	reader.add_argument("--skid", default=shutil.which("skid") or "skid")
@@ -228,6 +234,7 @@ def main():
 			print(f"{'ok    ' if message is None else 'FAILED'} {name}")
 			if message:
 				print(message)
+				show_annotation(name, message)
 
 	print(f"{len(chosen) - failures} passed, {failures} failed")
 	return 1 if failures or not chosen else 0

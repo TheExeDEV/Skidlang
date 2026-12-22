@@ -12,6 +12,8 @@ fi
 
 sudo apt-get update
 sudo apt-get install -y wine
+WINEDEBUG=-all wineboot --init
+wineserver --wait
 
 if [ -n "${GITHUB_PATH:-}" ]; then
 	echo "$llvm_directory" >> "$GITHUB_PATH"
