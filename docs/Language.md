@@ -152,6 +152,8 @@ fn main()
 }
 ```
 
+`struct Block align(16)` raises the alignment of a structure to a power of two up to 16.
+
 ## Classes
 
 A `class` is an object on the heap with one owner. `drop` runs when the owner disappears.
@@ -440,7 +442,7 @@ fn main()
 }
 ```
 
-`Std.Win32` already declares the common functions. Any other DLL is described in the same way with `extern`.
+`Std.Win32` already declares WinAPI, see [the library](Library.md#winapi). Any other DLL is described in the same way with `extern`.
 
 ## Modules
 

@@ -3,7 +3,7 @@ import Std.Win32
 const WINDOW_WIDTH: i32 = 640
 const WINDOW_HEIGHT: i32 = 360
 
-fn paint(window: Window)
+fn paint(window: HWND)
 {
 	var state = PAINTSTRUCT()
 	var area = RECT()
@@ -18,7 +18,7 @@ fn paint(window: Window)
 	EndPaint(window, &state)
 }
 
-fn on_message(window: Window, message: u32, wparam: u64, lparam: i64) -> i64
+fn on_message(window: HWND, message: u32, wparam: u64, lparam: i64) -> i64
 {
 	match message
 	{
@@ -33,7 +33,7 @@ fn on_message(window: Window, message: u32, wparam: u64, lparam: i64) -> i64
 fn main() -> int
 {
 	let instance = GetModuleHandleW(null)
-	var description = WNDCLASSEXW(procedure: on_message, instance: instance, class_name: w"SkidWindow")
+	var description = WNDCLASSEXW(lpfnWndProc: on_message, hInstance: instance, lpszClassName: w"SkidWindow")
 	RegisterClassExW(&description)
 	let window = CreateWindowExW(
 		0, w"SkidWindow", w"SkidLang window", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, WINDOW_WIDTH, WINDOW_HEIGHT, null, null, instance, null)

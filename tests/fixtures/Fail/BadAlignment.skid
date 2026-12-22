@@ -1,0 +1,6 @@
+struct Block align(3)
+{
+	value: int
+}
+
+fn main() {}

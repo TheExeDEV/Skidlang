@@ -5,7 +5,7 @@ const ECHO_CODE: u32 = 0x222000
 fn main() -> int
 {
 	let device = CreateFileW(w"\\\\.\\SkidEcho", GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, 0, null)
-	if device == INVALID_HANDLE
+	if device == INVALID_HANDLE_VALUE
 	{
 		print("the driver is not loaded, code {GetLastError()}")
 		return 1

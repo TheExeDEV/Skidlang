@@ -21,6 +21,8 @@ cmake --build build
 
 The standard library and the templates are put into `skid` during the build, so build again after changing them.
 
+`library/Std/Win32.skid` is generated, so do not edit it by hand. Change `scripts/make_win32.py` or `scripts/Win32Helpers.skid` and run the script. It needs clang and the headers of mingw-w64.
+
 ## Running the tests
 
 ```text

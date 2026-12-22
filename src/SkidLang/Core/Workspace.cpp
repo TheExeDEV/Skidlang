@@ -16,6 +16,7 @@ namespace priv
 {
 constexpr std::string_view source_directory = "src";
 constexpr std::string_view library_prefix = "Std.";
+constexpr std::size_t outlined_size = 1 << 20;
 
 const std::unordered_map<enumitem_output, std::string_view> relevant_conditions = {{enumitem_output::Executable, "program"},
 	{enumitem_output::Library, "library"}, {enumitem_output::Driver, "kernel"}, {enumitem_output::Package, "program"}};
@@ -53,6 +54,19 @@ const moduleinfo* workspace::get_entry() const
 const optionsinfo& workspace::get_options() const
 {
 	return manifest.options;
+}
+
+const declarationinfo* workspace::find_symbol(const moduleinfo& module, const std::string& name) const
+{
+	const std::unordered_map<std::string, const declarationinfo*>::const_iterator found = module.symbols.find(name);
+	if (found != module.symbols.end())
+	{
+		return found->second;
+	}
+
+	const std::unordered_map<const moduleinfo*, std::unique_ptr<outline>>::const_iterator outlined = outlines.find(&module);
+
+	return outlined == outlines.end() ? nullptr : outlined->second->find_symbol(name);
 }
 
 result<emptyinfo> workspace::read_modules()
@@ -221,7 +235,8 @@ moduleinfo* workspace::read_module(const packageinfo& owner, const std::string& 
 
 	int file = output.add_source(target.value.path, std::move(source.value));
 	std::string text = output.get_source(file).text;
-	lexer scanner(output, file, text);
+	bool is_outlined = !target.value.package && text.size() > priv::outlined_size;
+	lexer scanner(output, file, is_outlined ? std::string_view() : std::string_view(text));
 	parser reader(output, scanner.read_tokens());
 	std::unique_ptr<moduleinfo> module = reader.read_module(std::move(unique), target.value.path, conditions);
 	const packageinfo& package = target.value.package ? *target.value.package : owner;
@@ -229,6 +244,10 @@ moduleinfo* workspace::read_module(const packageinfo& owner, const std::string& 
 	moduleinfo* stored = module.get();
 	known[target.value.path] = stored;
 	modules.push_back(std::move(module));
+	if (is_outlined)
+	{
+		outlines.emplace(stored, std::make_unique<outline>(output, file, std::move(text), *stored));
+	}
 
 	for (importinfo& nested : stored->imports)
 	{

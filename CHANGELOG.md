@@ -8,7 +8,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The MIT license.
 - Builds and tests on GitHub, rulesets, issue and pull request templates.
+- WinAPI in `Std.Win32` from more than 50 system libraries: 6286 functions, 3780 structures and 42001 constants, checked against the C headers. COM interfaces are not included yet. Only the declarations in use are compiled.
+- `Std.Modules` for DLLs, `Std.Handles` for handles and shared memory, `Std.Registry` for the registry.
+- `struct Name align(16)`.
+- Releases come with SHA-256 checksums and a signed proof of where they were built.
 - Static functions and enumeration values through the module name, as `Shapes.Color.Red`.
+
+### Changed
+
+- `Std.Win32` uses the original names of WinAPI for types and fields, for example `HWND` instead of `Window` and `lpfnWndProc` instead of `procedure`.
 
 ### Fixed
 

@@ -16,7 +16,10 @@
 | `Std.Web` | HTTP `Server`, `Request`, `Response`, `open_window` |
 | `Std.Processes` | `Process`, `list_processes`, environment variables |
 | `Std.Memory` | `Pages`, `Arena`, `ProcessMemory`, `find_pattern` |
-| `Std.Win32` | WinAPI types, constants and functions |
+| `Std.Modules` | `Module` for DLLs: functions by name, exports, sections, `list_modules` |
+| `Std.Handles` | `Handle` that closes itself, `SharedMemory` |
+| `Std.Registry` | `RegistryKey`, `remove_registry_key` |
+| `Std.Win32` | WinAPI: 6286 functions, 3780 structures, 42001 constants |
 | `Std.Kernel` | types and functions for drivers |
 
 ## Files and JSON
@@ -46,6 +49,77 @@ fn main()
 	delete_file("settings.json")
 }
 ```
+
+## WinAPI
+
+`Std.Win32` declares WinAPI under the names from the documentation of Microsoft. Only the declarations that a program uses are compiled, so the size of the module does not slow down a build.
+
+```skid
+import Std.Win32
+
+fn main()
+{
+	var info = SYSTEM_INFO()
+	GetSystemInfo(&info)
+	print(info.dwNumberOfProcessors > 0)
+	var input = INPUT(type_: INPUT_KEYBOARD)
+	input.get_ki().wVk = VK_SPACE
+	print(input.get_ki().wVk)
+	var control = DCB()
+	control.set_fParity(1)
+	print(control.get_fParity())
+}
+```
+
+- Text is UTF-16: `w"text"` for a constant, `text.to_wide().data` for a value. Only the functions with `W` at the end are declared.
+- Fields such as `cbSize`, which must hold the size of the structure, are already filled in.
+- A union member is reached through a pointer: `input.get_ki()`.
+- A bit field is read with `get_name()` and changed with `set_name(value)`. The same is true for the few fields that are not aligned.
+- A name that is a keyword of SkidLang ends with `_`, as `type_`.
+
+## DLLs and handles
+
+`Module` holds a loaded DLL and releases it at the end of the scope. A handle in `Handle` closes itself in the same way.
+
+```skid
+import Std.Handles
+import Std.Modules
+import Std.Win32
+
+type Tick = extern fn() -> u32
+
+fn main()
+{
+	let kernel = Module.load("kernel32.dll").unwrap()
+	if let get_tick = kernel.get_function<Tick>("GetTickCount")
+	{
+		print(get_tick() > 0)
+	}
+
+	print("{kernel.get_path()} has {kernel.get_exports().len} functions")
+	print(*kernel.get_pointer<u16>(0) == IMAGE_DOS_SIGNATURE)
+	let event = Handle.from(CreateEventW(null, 1, 0, null))
+	SetEvent(event.get_value())
+	print(event.wait())
+}
+```
+
+`Module.load` looks for a plain name next to the program and in the system directory, not in the current directory. `Module.find` returns a DLL that is already loaded, `Module.get_program` the `.exe`, and `Module.get_current` the file that contains the running code. A function from `get_function` must not be called after its `Module` is gone.
+
+## Registry
+
+```skid
+import Std.Registry
+import Std.Win32
+
+fn main()
+{
+	let key = RegistryKey.open(HKEY_LOCAL_MACHINE, `SOFTWARE\Microsoft\Windows NT\CurrentVersion`).unwrap()
+	print(key.get_text("ProductName").unwrap_or(String.from("unknown")))
+}
+```
+
+`RegistryKey.create` opens a key for writing and creates it when it is missing.
 
 ## Threads
 

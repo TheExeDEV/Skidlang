@@ -1,5 +1,6 @@
 import argparse
 import datetime
+import hashlib
 import pathlib
 import re
 import subprocess
@@ -12,6 +13,8 @@ CHANGELOG = ROOT / "CHANGELOG.md"
 TOOLCHAIN = ROOT / "toolchain"
 TOOLCHAIN_FILES = ("clang.exe", "lld-link.exe", "LICENSE.TXT")
 PACKAGED = ("LICENSE", "README.md", "CHANGELOG.md", "docs", "examples", "third_party/tomlplusplus/LICENSE")
+CHECKSUMS = "SHA256SUMS"
+TAG_PREFIX = "refs/tags/"
 UNRELEASED = "## [Unreleased]"
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+$")
 PROJECT_PATTERN = re.compile(r"(project\(SkidLang VERSION )(\d+\.\d+\.\d+)")
@@ -84,6 +87,10 @@ def command_notes(arguments):
 
 def command_check(arguments):
 	version = get_version()
+
+	if arguments.ref.startswith(TAG_PREFIX) and arguments.ref != f"{TAG_PREFIX}v{version}":
+		raise SystemExit(f"the tag must be v{version}, found {arguments.ref.removeprefix(TAG_PREFIX)}")
+
 	command = ["gh", "api", f"repos/{arguments.repository}/releases", "--paginate", "--jq", ".[].tag_name"]
 	released = subprocess.run(command, capture_output=True, text=True, check=True).stdout.split()
 	print(f"version={version}")
@@ -104,7 +111,14 @@ def command_package(arguments):
 		for name, path in files.items():
 			archive.write(path, f"SkidLang/{name}")
 
+	line = f"{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}\n"
+	target.with_name(f"{target.name}.sha256").write_text(line, "utf-8", newline="\n")
 	print(target)
+
+
+def command_checksums(arguments):
+	lines = [path.read_text("utf-8") for path in sorted(arguments.directory.glob("*.sha256"))]
+	(arguments.directory / CHECKSUMS).write_text("".join(lines), "utf-8", newline="\n")
 
 
 def main():
@@ -119,12 +133,17 @@ def main():
 
 	check = commands.add_parser("check", help="tell whether the current version is released")
 	check.add_argument("--repository", required=True)
+	check.add_argument("--ref", default="")
 	check.set_defaults(handler=command_check)
 
 	package = commands.add_parser("package", help="make the archive that users download")
 	package.add_argument("--skid", type=pathlib.Path, required=True)
 	package.add_argument("--output", type=pathlib.Path, required=True)
 	package.set_defaults(handler=command_package)
+
+	checksums = commands.add_parser("checksums", help="join the checksums of all release files")
+	checksums.add_argument("directory", type=pathlib.Path)
+	checksums.set_defaults(handler=command_checksums)
 
 	arguments = parser.parse_args()
 	arguments.handler(arguments)

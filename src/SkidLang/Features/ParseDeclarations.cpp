@@ -4,6 +4,7 @@
 #include "../fflag.hpp"
 #include "../core.d.hpp"
 
+#include <bit>
 #include <format>
 #include <utility>
 
@@ -14,6 +15,8 @@ namespace
 {
 namespace priv
 {
+constexpr std::uint64_t largest_alignment = 16;
+
 const std::unordered_map<std::string_view, enumitem_access> relevant_access = {
 	{"public", enumitem_access::Public}, {"protected", enumitem_access::Protected}, {"private", enumitem_access::Private}};
 
@@ -150,6 +153,18 @@ std::unique_ptr<moduleinfo> parser::read_module(std::string name, std::string pa
 	return module;
 }
 
+void parser::read_symbol(moduleinfo& module, const std::string& library)
+{
+	if (library.empty())
+	{
+		read_declaration(module);
+
+		return;
+	}
+
+	read_external_function(module, false, library);
+}
+
 void parser::read_declaration(moduleinfo& module)
 {
 	if (read_optional(";"))
@@ -257,17 +272,22 @@ void parser::read_external(moduleinfo& module, bool is_private)
 
 	while (!is_at("}") && !is_finished())
 	{
-		read_expected("fn");
-		declaration_ptr declaration = make_declaration(enumitem_declaration::Function, is_private);
-		declaration->function = read_function(false);
-		declaration->function->is_external = true;
-		declaration->function->library = library;
-		declaration->name = declaration->function->name;
-		read_statement_end();
-		add_declaration(module, std::move(declaration));
+		read_external_function(module, is_private, library);
 	}
 
 	read_expected("}");
+}
+
+void parser::read_external_function(moduleinfo& module, bool is_private, const std::string& library)
+{
+	read_expected("fn");
+	declaration_ptr declaration = make_declaration(enumitem_declaration::Function, is_private);
+	declaration->function = read_function(false);
+	declaration->function->is_external = true;
+	declaration->function->library = library;
+	declaration->name = declaration->function->name;
+	read_statement_end();
+	add_declaration(module, std::move(declaration));
 }
 
 void parser::read_struct(moduleinfo& module, bool is_private)
@@ -276,8 +296,28 @@ void parser::read_struct(moduleinfo& module, bool is_private)
 	declaration_ptr declaration = make_declaration(enumitem_declaration::Struct, is_private);
 	declaration->name = read_name("a struct name");
 	declaration->generics = read_generics();
+	if (read_optional("align"))
+	{
+		declaration->alignment = read_alignment();
+	}
+
 	read_members(*declaration);
 	add_declaration(module, std::move(declaration));
+}
+
+std::int64_t parser::read_alignment()
+{
+	read_expected("(");
+	tokeninfo token = move_next();
+	if (token.kind != enumitem_token::Integer || !std::has_single_bit(token.integer) || token.integer > priv::largest_alignment)
+	{
+		add_failure(token.span, std::format("an alignment is a power of two up to {}", priv::largest_alignment));
+		token.integer = 1;
+	}
+
+	read_expected(")");
+
+	return static_cast<std::int64_t>(token.integer);
 }
 
 void parser::read_class(moduleinfo& module, bool is_private)

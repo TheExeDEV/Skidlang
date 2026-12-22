@@ -1,6 +1,5 @@
 import Std.Win32
 
-private const SNAPSHOT_PROCESSES: u32 = 2
 private const PATH_LIMIT: int = 32768
 
 struct ProcessEntry
@@ -16,10 +15,10 @@ struct Process
 
 	drop
 	{
-		if self.information.process != null
+		if self.information.hProcess != null
 		{
-			CloseHandle(self.information.thread)
-			CloseHandle(self.information.process)
+			CloseHandle(self.information.hThread)
+			CloseHandle(self.information.hProcess)
 		}
 	}
 
@@ -36,29 +35,29 @@ struct Process
 		return Ok(process)
 	}
 
-	fn get_id() -> int => self.information.process_id as int
+	fn get_id() -> int => self.information.dwProcessId as int
 
 	fn wait() -> int
 	{
 		var code: u32 = 0
-		WaitForSingleObject(self.information.process, INFINITE)
-		GetExitCodeProcess(self.information.process, &code)
+		WaitForSingleObject(self.information.hProcess, INFINITE)
+		GetExitCodeProcess(self.information.hProcess, &code)
 		return code as int
 	}
 
-	fn stop() -> bool => TerminateProcess(self.information.process, 1) != 0
+	fn stop() -> bool => TerminateProcess(self.information.hProcess, 1) != 0
 }
 
 fn list_processes() -> List<ProcessEntry>
 {
 	var output = List<ProcessEntry>()
-	let snapshot = CreateToolhelp32Snapshot(SNAPSHOT_PROCESSES, 0)
+	let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
 	defer CloseHandle(snapshot)
 	var entry = PROCESSENTRY32W()
 	var is_found = Process32FirstW(snapshot, &entry) != 0
 	while is_found
 	{
-		output.add(ProcessEntry(id: entry.process_id as int, parent_id: entry.parent_id as int, name: String.from_wide(&entry.name as *u16)))
+		output.add(ProcessEntry(id: entry.th32ProcessID as int, parent_id: entry.th32ParentProcessID as int, name: String.from_wide(&entry.szExeFile as *u16)))
 		is_found = Process32NextW(snapshot, &entry) != 0
 	}
 

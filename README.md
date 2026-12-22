@@ -43,7 +43,8 @@ fn main()
 
 **Windows**
 
-- WinAPI in `Std.Win32`, any other DLL function with a single `extern` declaration
+- WinAPI in `Std.Win32`: 6286 functions, 3780 structures and 42001 constants, any other DLL function with a single `extern` declaration
+- `Module`, `Handle` and `RegistryKey` that release themselves
 - Kernel drivers without the Windows Driver Kit
 - DLLs for other languages, with a C header and a `.lib` file made by the build
 - An HTTP server and an application window with an HTML page inside one `.exe`
@@ -88,6 +89,14 @@ SkidLang runs on 64-bit Windows. Visual Studio, the Windows SDK and the WDK are 
 3. Open a new terminal and run `skid doctor`. It shows the compiler and the linker in use.
 
 The archive contains `skid.exe` and the `toolchain` directory with the compiler and the linker of LLVM. Keep them next to each other.
+
+**Check the download.** Every archive has a `.sha256` file, and `SHA256SUMS` lists all of them. Compare it with the result of this command:
+
+```powershell
+Get-FileHash SkidLang-*-win-x64.zip
+```
+
+The archives are signed by GitHub as built from this repository. With the [GitHub CLI](https://cli.github.com) the signature is checked by `gh attestation verify <archive> --repo TheExeDEV/Skidlang`.
 
 ---
 
@@ -236,6 +245,7 @@ The program serves its own page and opens it in a window. `embed("Index.html")` 
 | `Std.Files`, `Std.Json` | files, directories, JSON |
 | `Std.Network`, `Std.Web` | TCP sockets, HTTP server, application window |
 | `Std.Processes`, `Std.Memory` | processes, memory pages, memory of other processes, pattern search |
+| `Std.Modules`, `Std.Handles`, `Std.Registry` | DLLs, handles, shared memory, the registry |
 | `Std.Win32`, `Std.Kernel` | WinAPI and kernel declarations |
 
 Examples are in [the library guide](docs/Library.md).
@@ -322,7 +332,7 @@ The version lives in one place, `project(SkidLang VERSION x.y.z)` in `CMakeLists
 python scripts/release.py bump
 ```
 
-Versions count up by `0.0.1` and carry over every ten: `0.0.9` is followed by `0.1.0`. `bump` also moves the `[Unreleased]` changes of the [changelog](CHANGELOG.md) under the new version. The [Release](.github/workflows/release.yml) workflow is started by hand. It builds, tests and publishes the archive.
+Versions count up by `0.0.1` and carry over every ten: `0.0.9` is followed by `0.1.0`. `bump` also moves the `[Unreleased]` changes of the [changelog](CHANGELOG.md) under the new version. Pushing the tag `v<version>` starts the [Release](.github/workflows/release.yml) workflow. It builds, tests, signs and publishes the archive with its checksums.
 
 ---
 
@@ -355,6 +365,7 @@ third_party/       the TOML reader toml++
 - Raw pointers are not checked, as in C++
 - Debuggers do not see source lines yet
 - Drivers do not report memory leaks yet
+- COM interfaces are not declared yet
 - There is no editor extension yet
 
 ---
@@ -367,7 +378,7 @@ Bug reports, ideas and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBU
 
 ## Acknowledgements
 
-SkidLang is built on [LLVM](https://llvm.org) and reads project files with [toml++](https://github.com/marzer/tomlplusplus). Both keep their own licenses.
+SkidLang is built on [LLVM](https://llvm.org) and reads project files with [toml++](https://github.com/marzer/tomlplusplus). Both keep their own licenses. `Std.Win32` is generated from the headers of [mingw-w64](https://www.mingw-w64.org).
 
 ---
 

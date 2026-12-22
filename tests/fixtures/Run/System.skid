@@ -1,0 +1,81 @@
+import Std.Handles
+import Std.Modules
+import Std.Registry
+import Std.Win32
+
+const TEST_KEY = "Software\\SkidLangTests"
+
+type Tick = extern fn() -> u32
+
+fn check_modules()
+{
+	let kernel = Module.load("kernel32.dll").unwrap()
+	print(kernel.get_function<Tick>("GetTickCount").unwrap()() > 0)
+	print(kernel.get_function<Tick>("NoSuchFunction").is_none())
+	print(kernel.get_address() == Module.find("kernel32.dll").unwrap().get_address())
+	print(*kernel.get_pointer<u16>(0) == IMAGE_DOS_SIGNATURE)
+	print(kernel.get_sections()[0].name)
+	var has_function = false
+	var has_forward = false
+	for entry in kernel.get_exports()
+	{
+		has_function = has_function || (entry.name == "GetTickCount" && entry.address != 0)
+		has_forward = has_forward || (entry.target.len > 0 && entry.address == 0)
+	}
+
+	print("{has_function} {has_forward}")
+	let program = Module.get_program()
+	print(program.get_path().ends_with("System.exe"))
+	print(program.get_address() == Module.get_current().get_address())
+	print(program.get_exports().len)
+	print(Module.load("no-such-library.dll").is_error())
+	print(Module.find("no-such-library.dll").is_none())
+	var is_listed = false
+	for entry in list_modules().unwrap()
+	{
+		is_listed = is_listed || (entry.address == program.get_address() && entry.size == program.get_size())
+	}
+
+	print(is_listed)
+}
+
+fn check_registry()
+{
+	{
+		let key = RegistryKey.create(HKEY_CURRENT_USER, TEST_KEY).unwrap()
+		print(key.set_text("text", "привет") && key.set_number("number", 7) && key.set_large_number("large", 1 << 40))
+		print(key.set_bytes("bytes", [1, 2, 3]))
+		print("{key.get_text("text").unwrap()} {key.get_number("number").unwrap()} {key.get_number("large").unwrap()}")
+		print(key.get_bytes("bytes").unwrap())
+		print("{key.get_text("number").is_none()} {key.get_number("missing").is_none()}")
+		print(key.list_values().len)
+		print(key.remove_value("text"))
+		print(key.list_values().len)
+	}
+
+	print(RegistryKey.open(HKEY_CURRENT_USER, "Software").unwrap().list_keys().contains(String.from("SkidLangTests")))
+	print(remove_registry_key(HKEY_CURRENT_USER, TEST_KEY))
+	print(RegistryKey.open(HKEY_CURRENT_USER, TEST_KEY).is_error())
+}
+
+fn check_handles()
+{
+	let event = Handle.from(CreateEventW(null, 1, 0, null))
+	print("{event.is_valid()} {event.wait(0)}")
+	SetEvent(event.get_value())
+	print(event.wait())
+	print(Handle.from(INVALID_HANDLE_VALUE).is_valid())
+	let name = "SkidLangTests{GetCurrentProcessId()}"
+	let first = SharedMemory.create(name, 4096).unwrap()
+	let second = SharedMemory.open(name, 4096).unwrap()
+	first.get_bytes()[5] = 42
+	print(second.get_bytes()[5])
+	print(SharedMemory.open("no such memory", 16).is_error())
+}
+
+fn main()
+{
+	check_modules()
+	check_registry()
+	check_handles()
+}

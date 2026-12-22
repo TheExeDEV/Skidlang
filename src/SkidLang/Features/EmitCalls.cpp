@@ -186,10 +186,10 @@ const declarationinfo* emitter::find_declaration(const std::string& name, const 
 		return nullptr;
 	}
 
-	const std::unordered_map<std::string, const declarationinfo*>::const_iterator own = module->symbols.find(name);
-	if (own != module->symbols.end())
+	const declarationinfo* own = space.find_symbol(*module, name);
+	if (own)
 	{
-		return own->second;
+		return own;
 	}
 
 	const importinfo* source = nullptr;
@@ -202,8 +202,8 @@ const declarationinfo* emitter::find_declaration(const std::string& name, const 
 			continue;
 		}
 
-		const std::unordered_map<std::string, const declarationinfo*>::const_iterator found = entry.module->symbols.find(name);
-		if (found == entry.module->symbols.end() || found->second->is_private || found->second == imported)
+		const declarationinfo* found = space.find_symbol(*entry.module, name);
+		if (!found || found->is_private || found == imported)
 		{
 			continue;
 		}
@@ -211,7 +211,7 @@ const declarationinfo* emitter::find_declaration(const std::string& name, const 
 		if (!imported)
 		{
 			source = &entry;
-			imported = found->second;
+			imported = found;
 		}
 		else if (known_symbols.insert(std::format("ambiguous:{}:{}", module->name, name)).second)
 		{
@@ -233,9 +233,9 @@ const declarationinfo* emitter::find_declaration(const std::string& name, const 
 
 const declarationinfo* emitter::find_exported(const std::string& name, const moduleinfo* module) const
 {
-	const std::unordered_map<std::string, const declarationinfo*>::const_iterator found = module->symbols.find(name);
+	const declarationinfo* found = space.find_symbol(*module, name);
 
-	return found == module->symbols.end() || found->second->is_private ? nullptr : found->second;
+	return found && !found->is_private ? found : nullptr;
 }
 
 const declarationinfo* emitter::find_qualified(const expressioninfo& source)

@@ -1,6 +1,8 @@
 name: Release
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -26,7 +28,7 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release.py check --repository "$GITHUB_REPOSITORY" >> "$GITHUB_OUTPUT"
+        run: python3 scripts/release.py check --repository "$GITHUB_REPOSITORY" --ref "$GITHUB_REF" >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
@@ -68,6 +70,9 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.check.outputs.version }}
@@ -80,6 +85,16 @@ jobs:
         with:
           name: release
           path: release
+
+      - name: Join the checksums
+        run: |
+          (cd release && sha256sum --check *.sha256)
+          python3 scripts/release.py checksums release
+
+      - name: Sign the archives
+        uses: actions/attest@v4
+        with:
+          subject-path: release/*.zip
 
       - name: Publish
         run: |

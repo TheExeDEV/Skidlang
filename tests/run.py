@@ -13,6 +13,7 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parent
 FIXTURES = ROOT / "fixtures"
 EXAMPLES = ROOT.parent / "examples"
+LIBRARY = ROOT.parent / "library"
 DOCUMENTS = (ROOT.parent / "README.md", *sorted((ROOT.parent / "docs").glob("*.md")))
 SNIPPET_PATTERN = re.compile(r"^```skid\n(.*?)^```$", re.MULTILINE | re.DOTALL)
 IS_WINDOWS = os.name == "nt"
@@ -166,6 +167,14 @@ def test_example(skid, source, directory):
 	check_equal((0, ""), (code, text if code else ""))
 
 
+def test_declarations(skid, directory):
+	shutil.copy(LIBRARY / "Std" / "Win32.skid", directory)
+	source = directory / "Main.skid"
+	source.write_text("import Win32\n\nfn main() {}\n", "utf-8")
+	code, text = run_process([skid, "check", source])
+	check_equal((0, ""), (code, text if code else ""))
+
+
 def test_document(skid, source, directory):
 	for index, snippet in enumerate(SNIPPET_PATTERN.findall(source.read_text("utf-8")), 1):
 		target = directory / f"Snippet{index}.skid"
@@ -192,6 +201,7 @@ def get_cases(skid):
 	for source in DOCUMENTS:
 		cases[f"Document/{source.stem}"] = lambda directory, source=source: test_document(skid, source, directory)
 
+	cases["Library/Win32"] = lambda directory: test_declarations(skid, directory)
 	cases["Unit/Suite"] = lambda directory: test_unit(skid, FIXTURES / "Unit" / "Suite.skid", directory)
 	cases["Template/Program"] = lambda directory: test_template(skid, "Program", directory)
 	cases["Template/Driver"] = lambda directory: test_template(skid, "Driver", directory)

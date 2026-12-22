@@ -441,6 +441,7 @@ void emitter::set_struct_layout(const typeinfo* type, layoutinfo& layout)
 	const declarationinfo& declaration = *type->declaration;
 	environmentinfo environment = get_environment(type);
 	bool is_class = type->kind == enumitem_type::Class;
+	layout.alignment = declaration.alignment;
 	if (is_class)
 	{
 		layout.size = priv::pointer_size;

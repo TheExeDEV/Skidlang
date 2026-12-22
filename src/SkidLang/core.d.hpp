@@ -343,6 +343,7 @@ struct declarationinfo
 	bool is_private = false;
 	bool is_mutable = false;
 	bool is_abstract = false;
+	std::int64_t alignment = 1;
 	std::vector<std::string> generics;
 	std::vector<typesyntax_ptr> bases;
 	std::vector<fieldsyntaxinfo> fields;
@@ -706,6 +707,7 @@ class parser
 public:
 	parser(diagnostics& output, std::vector<tokeninfo> tokens);
 	std::unique_ptr<moduleinfo> read_module(std::string name, std::string path, const std::set<std::string>& conditions);
+	void read_symbol(moduleinfo& module, const std::string& library);
 	expression_ptr read_expression();
 
 private:
@@ -741,7 +743,9 @@ private:
 	void read_function_declaration(moduleinfo& module, bool is_private);
 	void read_export(moduleinfo& module, bool is_private);
 	void read_external(moduleinfo& module, bool is_private);
+	void read_external_function(moduleinfo& module, bool is_private, const std::string& library);
 	void read_struct(moduleinfo& module, bool is_private);
+	std::int64_t read_alignment();
 	void read_class(moduleinfo& module, bool is_private);
 	void read_abstract(moduleinfo& module, bool is_private);
 	void read_interface(moduleinfo& module, bool is_private);
@@ -807,6 +811,30 @@ private:
 	bool read_generic_call_types(std::vector<typesyntax_ptr>& types);
 };
 
+struct outlineinfo
+{
+	std::string_view text;
+	std::string_view library;
+	int line = 0;
+	int column = 1;
+};
+
+class outline
+{
+public:
+	outline(diagnostics& output, int file, std::string text, moduleinfo& module);
+	const declarationinfo* find_symbol(const std::string& name);
+
+private:
+	diagnostics& output;
+	int file = 0;
+	std::string text;
+	moduleinfo& module;
+	std::unordered_map<std::string_view, outlineinfo> entries;
+
+	void add_entries();
+};
+
 class workspace
 {
 public:
@@ -816,12 +844,14 @@ public:
 	const moduleinfo* get_core() const;
 	const moduleinfo* get_entry() const;
 	const optionsinfo& get_options() const;
+	const declarationinfo* find_symbol(const moduleinfo& module, const std::string& name) const;
 
 private:
 	diagnostics& output;
 	const manifestinfo& manifest;
 	std::vector<std::unique_ptr<moduleinfo>> modules;
 	std::unordered_map<std::string, moduleinfo*> known;
+	std::unordered_map<const moduleinfo*, std::unique_ptr<outline>> outlines;
 	std::map<std::filesystem::path, packageinfo> packages;
 	std::map<std::string, std::filesystem::path> installed;
 	std::set<std::string> names;

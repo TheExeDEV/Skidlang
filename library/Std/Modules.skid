@@ -1,0 +1,242 @@
+import Std.Win32
+
+private const PATH_LIMIT: int = 32768
+
+struct ExportEntry
+{
+	name: String
+	ordinal: int
+	address: u64
+	target: String
+}
+
+struct SectionEntry
+{
+	name: String
+	address: u64
+	size: int
+	flags: u32
+}
+
+struct ModuleEntry
+{
+	name: String
+	path: String
+	address: u64
+	size: int
+}
+
+struct Module
+{
+	private handle: HMODULE
+
+	drop
+	{
+		if self.handle != null
+		{
+			FreeLibrary(self.handle)
+		}
+	}
+
+	static fn load(path: str) -> Result<Module, Error>
+	{
+		var full = path.to_wide()
+		var flags: u32 = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS
+		if path.contains("\\") || path.contains("/")
+		{
+			full.resize(PATH_LIMIT, 0)
+			GetFullPathNameW(path.to_wide().data, PATH_LIMIT as u32, full.data, null)
+			flags |= LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR
+		}
+
+		let handle = LoadLibraryExW(full.data, null, flags)
+		if handle == null
+		{
+			return Err(Error.from("cannot load {path}", GetLastError() as int))
+		}
+
+		return Ok(Module(handle: handle))
+	}
+
+	static fn find(name: str) -> Module?
+	{
+		var handle: HMODULE = null
+		if GetModuleHandleExW(0, name.to_wide().data, &handle) == 0
+		{
+			return null
+		}
+
+		return Some(Module(handle: handle))
+	}
+
+	static fn find_owner(address: *void) -> Module?
+	{
+		var handle: HMODULE = null
+		if GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, address as *u16, &handle) == 0
+		{
+			return null
+		}
+
+		return Some(Module(handle: handle))
+	}
+
+	static fn get_program() -> Module
+	{
+		var handle: HMODULE = null
+		GetModuleHandleExW(0, null, &handle)
+		return Module(handle: handle)
+	}
+
+	static fn get_current() -> Module
+	{
+		let mark: extern fn() = mark_module
+		return Module.find_owner(mark as *void).unwrap()
+	}
+
+	fn get_handle() -> HMODULE => self.handle
+	fn get_address() -> u64 => self.handle as u64
+	fn get_size() -> int => self.get_headers().OptionalHeader.SizeOfImage as int
+	fn get_bytes() -> []u8 => (self.handle as *u8)[0..self.get_size()]
+
+	fn get_path() -> String
+	{
+		var path = List<u16>()
+		path.resize(PATH_LIMIT, 0)
+		GetModuleFileNameW(self.handle, path.data, PATH_LIMIT as u32)
+		return String.from_wide(path.data)
+	}
+
+	fn get_function<T>(name: str) -> T?
+	{
+		let text = "{name}\0"
+		var address = GetProcAddress(self.handle, text.data)
+		if address == null
+		{
+			return null
+		}
+
+		return Some(read_from(&address as *T))
+	}
+
+	fn get_pointer<T>(offset: int) -> *T
+	{
+		assert(offset >= 0 && offset + size_of<T>() <= self.get_size(), "this offset is outside the module")
+		return (self.handle as *u8 + offset) as *T
+	}
+
+	fn get_sections() -> List<SectionEntry>
+	{
+		var output = List<SectionEntry>()
+		let headers = self.get_headers()
+		let first = (&headers.OptionalHeader as *u8 + headers.FileHeader.SizeOfOptionalHeader as int) as *IMAGE_SECTION_HEADER
+		for index in 0..headers.FileHeader.NumberOfSections as int
+		{
+			let section = first + index
+			let name = &section.Name as *u8
+			var length = 0
+			while length < 8 && name[length] != 0
+			{
+				length += 1
+			}
+
+			output.add(SectionEntry(
+				name: String.from(name[0..length] as str),
+				address: self.get_address() + section.VirtualAddress as u64,
+				size: *section.Misc.get_VirtualSize() as int,
+				flags: section.Characteristics
+			))
+		}
+
+		return output
+	}
+
+	fn get_exports() -> List<ExportEntry>
+	{
+		var output = List<ExportEntry>()
+		let entry = self.get_headers().OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT]
+		if entry.Size == 0
+		{
+			return output
+		}
+
+		let base = self.handle as *u8
+		let table = (base + entry.VirtualAddress as int) as *IMAGE_EXPORT_DIRECTORY
+		let addresses = (base + table.AddressOfFunctions as int) as *u32
+		let names = (base + table.AddressOfNames as int) as *u32
+		let ordinals = (base + table.AddressOfNameOrdinals as int) as *u16
+		var found = List<String>()
+		for index in 0..table.NumberOfFunctions as int
+		{
+			found.add(String())
+		}
+
+		for index in 0..table.NumberOfNames as int
+		{
+			found[ordinals[index] as int] = read_name(base + names[index] as int)
+		}
+
+		for index in 0..table.NumberOfFunctions as int
+		{
+			let offset = addresses[index]
+			if offset == 0
+			{
+				continue
+			}
+
+			let is_forwarded = offset >= entry.VirtualAddress && offset < entry.VirtualAddress + entry.Size
+			output.add(ExportEntry(
+				name: found[index].clone(),
+				ordinal: table.Base as int + index,
+				address: if is_forwarded { 0 as u64 } else { self.get_address() + offset as u64 },
+				target: if is_forwarded { read_name(base + offset as int) } else { String() }
+			))
+		}
+
+		return output
+	}
+
+	private fn get_headers() -> *IMAGE_NT_HEADERS64
+	{
+		let header = self.handle as *IMAGE_DOS_HEADER
+		return (self.handle as *u8 + header.get_e_lfanew() as int) as *IMAGE_NT_HEADERS64
+	}
+}
+
+fn list_modules(process_id: int = 0) -> Result<List<ModuleEntry>, Error>
+{
+	var output = List<ModuleEntry>()
+	let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, process_id as u32)
+	if snapshot == INVALID_HANDLE_VALUE
+	{
+		return Err(Error.from("cannot read the modules of the process {process_id}", GetLastError() as int))
+	}
+
+	defer CloseHandle(snapshot)
+	var entry = MODULEENTRY32W()
+	var is_found = Module32FirstW(snapshot, &entry) != 0
+	while is_found
+	{
+		output.add(ModuleEntry(
+			name: String.from_wide(&entry.szModule as *u16),
+			path: String.from_wide(&entry.szExePath as *u16),
+			address: entry.modBaseAddr as u64,
+			size: entry.modBaseSize as int
+		))
+		is_found = Module32NextW(snapshot, &entry) != 0
+	}
+
+	return Ok(output)
+}
+
+private fn mark_module() {}
+
+private fn read_name(text: *u8) -> String
+{
+	var length = 0
+	while text[length] != 0
+	{
+		length += 1
+	}
+
+	return String.from(text[0..length] as str)
+}

@@ -4,7 +4,13 @@ import Std.Processes
 
 type Tick = fn() -> u32
 
-fn on_message(window: Window, message: u32, wparam: u64, lparam: i64) -> i64
+struct Vector align(16)
+{
+	x: f32
+	extra: [4]f32
+}
+
+fn on_message(window: HWND, message: u32, wparam: u64, lparam: i64) -> i64
 {
 	if message == WM_DESTROY { PostQuitMessage(7) }
 	return DefWindowProcW(window, message, wparam, lparam)
@@ -19,6 +25,14 @@ fn main()
 	assert(size_of<MEMORY_BASIC_INFORMATION>() == 48)
 	assert(size_of<STARTUPINFOW>() == 104)
 	assert(size_of<PROCESSENTRY32W>() == 568)
+	assert(size_of<CONTEXT>() == 1232 && align_of<CONTEXT>() == 16)
+	assert(size_of<Vector>() == 32 && align_of<Vector>() == 16)
+	var input = INPUT(type_: INPUT_KEYBOARD)
+	input.get_ki().wVk = VK_SPACE
+	assert(size_of<INPUT>() == 40 && input.get_ki().wVk == 32)
+	var control = DCB()
+	control.set_fParity(1)
+	assert(control.get_fParity() == 1 && control.get_fBinary() == 0)
 	var value = 1234
 	let memory = ProcessMemory.open(GetCurrentProcessId() as int, true).unwrap()
 	print(memory.read<int>(&value as u64).unwrap())
@@ -35,6 +49,6 @@ fn main()
 	let numbers = arena.allocate<int>(100)
 	numbers[99] = 5
 	print(numbers[99])
-	var description = WNDCLASSEXW(procedure: on_message, instance: GetModuleHandleW(null), class_name: w"Demo")
+	var description = WNDCLASSEXW(lpfnWndProc: on_message, hInstance: GetModuleHandleW(null), lpszClassName: w"Demo")
 	print(RegisterClassExW(&description) != 0)
 }

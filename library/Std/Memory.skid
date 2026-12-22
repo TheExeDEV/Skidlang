@@ -60,7 +60,7 @@ struct Arena
 
 struct ProcessMemory
 {
-	private process: Handle
+	private process: HANDLE
 
 	drop
 	{
@@ -72,8 +72,8 @@ struct ProcessMemory
 
 	static fn open(process_id: int, can_write: bool = false) -> ProcessMemory?
 	{
-		let access = PROCESS_VM_READ | PROCESS_QUERY_INFORMATION
-		let extra = if can_write { PROCESS_VM_WRITE | PROCESS_VM_OPERATION } else { 0 as u32 }
+		let access = (PROCESS_VM_READ | PROCESS_QUERY_INFORMATION) as u32
+		let extra = if can_write { (PROCESS_VM_WRITE | PROCESS_VM_OPERATION) as u32 } else { 0 as u32 }
 		let process = OpenProcess(access | extra, 0, process_id as u32)
 		if process == null
 		{
