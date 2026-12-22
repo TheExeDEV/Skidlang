@@ -1,0 +1,7 @@
+[package]
+name = "theexedev/shapes"
+version = "1.0.0"
+type = "package"
+
+[dependencies]
+text = "theexedev/text^1"

@@ -1,0 +1,20 @@
+64
+0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+8
+abababab
+free 2
+free 10
+kept 11
+held
+false
+first
+true
+0
+30
+2
+true
+not good
+free 20
+free 11
+free 1
+free 3

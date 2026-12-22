@@ -1,0 +1,6 @@
+fn read() -> Result<int, Error> => Ok(1)
+
+fn main()
+{
+	let value = read()?
+}

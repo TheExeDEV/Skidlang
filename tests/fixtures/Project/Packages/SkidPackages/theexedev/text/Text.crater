@@ -1,0 +1,5 @@
+[package]
+name = "theexedev/text"
+version = "1.0.0"
+type = "package"
+entry = "Text"

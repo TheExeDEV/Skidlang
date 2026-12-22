@@ -1,0 +1,70 @@
+private extern "bcryptprimitives.dll"
+{
+	fn ProcessPrng(data: *u8, size: u64) -> i32
+}
+
+struct Random
+{
+	private first: u64
+	private second: u64
+
+	init()
+	{
+		ProcessPrng(&self.first as *u8, 8)
+		ProcessPrng(&self.second as *u8, 8)
+		self.second |= 1
+	}
+
+	init(seed: u64)
+	{
+		self.first = seed.get_hash()
+		self.second = (seed + 0x9E3779B97F4A7C15).get_hash() | 1
+	}
+
+	mut fn get_bits() -> u64
+	{
+		let left = self.first
+		var right = self.second
+		let output = left + right
+		right ^= left
+		self.first = ((left << 24) | (left >> 40)) ^ right ^ (right << 16)
+		self.second = (right << 37) | (right >> 27)
+		return output
+	}
+
+	mut fn get_int(low: int, high: int) -> int
+	{
+		assert(high >= low, "the range is empty")
+		let size = high as u64 - low as u64 + 1
+		if size == 0
+		{
+			return self.get_bits() as int
+		}
+
+		let limit = (0 - size) % size
+		loop
+		{
+			let bits = self.get_bits()
+			if bits >= limit
+			{
+				return (low as u64 + bits % size) as int
+			}
+		}
+	}
+
+	mut fn get_float() -> f64 => (self.get_bits() >> 11) as f64 / 9007199254740992.0
+	mut fn get_bool() -> bool => self.get_bits() >> 63 == 1
+
+	mut fn shuffle<T>(items: []T)
+	{
+		for index in (items.len - 1)..0 step -1
+		{
+			items.swap(index, self.get_int(0, index))
+		}
+	}
+}
+
+fn fill_random(data: []u8)
+{
+	ProcessPrng(data.data, data.len as u64)
+}

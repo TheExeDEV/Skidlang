@@ -1,0 +1,75 @@
+import Std.Win32
+
+struct Handle
+{
+	private value: HANDLE
+
+	drop
+	{
+		if self.is_valid()
+		{
+			CloseHandle(self.value)
+		}
+	}
+
+	static fn from(value: HANDLE) -> Handle => Handle(value: value)
+
+	fn is_valid() -> bool => self.value != null && self.value != INVALID_HANDLE_VALUE
+	fn get_value() -> HANDLE => self.value
+	fn wait(milliseconds: int = -1) -> bool => WaitForSingleObject(self.value, milliseconds as u32) == WAIT_OBJECT_0
+
+	mut fn release() -> HANDLE
+	{
+		let value = self.value
+		self.value = null
+		return value
+	}
+}
+
+struct SharedMemory
+{
+	private mapping: Handle
+	private address: *void
+	private size: int
+
+	drop
+	{
+		if self.address != null
+		{
+			UnmapViewOfFile(self.address)
+		}
+	}
+
+	static fn create(name: str, size: int) -> Result<SharedMemory, Error>
+	{
+		assert(size > 0, "shared memory needs a size")
+		let bytes = size as u64
+		let mapping = CreateFileMappingW(INVALID_HANDLE_VALUE, null, PAGE_READWRITE, (bytes >> 32) as u32, bytes as u32, name.to_wide().data)
+		return SharedMemory.map(mapping, name, size)
+	}
+
+	static fn open(name: str, size: int) -> Result<SharedMemory, Error>
+	{
+		return SharedMemory.map(OpenFileMappingW(FILE_MAP_ALL_ACCESS, 0, name.to_wide().data), name, size)
+	}
+
+	fn get_address() -> *void => self.address
+	fn get_bytes() -> []u8 => (self.address as *u8)[0..self.size]
+
+	private static fn map(mapping: HANDLE, name: str, size: int) -> Result<SharedMemory, Error>
+	{
+		if mapping == null
+		{
+			return Err(Error.from("cannot open the shared memory {name}", GetLastError() as int))
+		}
+
+		let owner = Handle.from(mapping)
+		let address = MapViewOfFile(mapping, FILE_MAP_ALL_ACCESS, 0, 0, size as u64)
+		if address == null
+		{
+			return Err(Error.from("cannot map the shared memory {name}", GetLastError() as int))
+		}
+
+		return Ok(SharedMemory(mapping: owner, address: address, size: size))
+	}
+}

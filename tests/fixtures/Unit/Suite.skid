@@ -1,0 +1,16 @@
+fn add(left: int, right: int) -> int => left + right
+
+test "adds numbers"
+{
+	assert(add(2, 3) == 5)
+}
+
+test "fails on purpose"
+{
+	assert(add(2, 3) == 6, "five is not six")
+}
+
+test "leaks on purpose"
+{
+	forget(String.from("lost"))
+}

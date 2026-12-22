@@ -1,0 +1,6 @@
+[package]
+name = "local/namelesspackage"
+version = "1.0.0"
+
+[dependencies]
+fast-math = "theexedev/fast-math^1"

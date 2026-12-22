@@ -1,0 +1,9 @@
+class Animal
+{
+	override fn speak() -> str => "a"
+}
+
+fn main()
+{
+	let animal = new Animal()
+}

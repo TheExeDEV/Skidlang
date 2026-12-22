@@ -1,0 +1,4 @@
+[package]
+name = "local/@PACKAGE@"
+version = "0.0.1"
+type = "package"

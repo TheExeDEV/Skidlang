@@ -1,0 +1,8 @@
+import First
+import Second
+
+fn main()
+{
+	print(First.get_name())
+	print(get_name())
+}

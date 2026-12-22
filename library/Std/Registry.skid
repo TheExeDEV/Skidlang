@@ -1,0 +1,137 @@
+import Std.Win32
+
+private const NAME_LIMIT: int = 16384
+
+struct RegistryKey
+{
+	private key: HKEY
+
+	drop
+	{
+		if self.key != null
+		{
+			RegCloseKey(self.key)
+		}
+	}
+
+	static fn open(root: HKEY, path: str, can_write: bool = false) -> Result<RegistryKey, Error>
+	{
+		var key: HKEY = null
+		let access: u32 = if can_write { (KEY_READ | KEY_WRITE) as u32 } else { KEY_READ as u32 }
+		let code = RegOpenKeyExW(root, path.to_wide().data, 0, access, &key)
+		if code != 0
+		{
+			return Err(Error.from("cannot open the registry key {path}", code as int))
+		}
+
+		return Ok(RegistryKey(key: key))
+	}
+
+	static fn create(root: HKEY, path: str) -> Result<RegistryKey, Error>
+	{
+		var key: HKEY = null
+		let code = RegCreateKeyExW(root, path.to_wide().data, 0, null, 0, (KEY_READ | KEY_WRITE) as u32, null, &key, null)
+		if code != 0
+		{
+			return Err(Error.from("cannot create the registry key {path}", code as int))
+		}
+
+		return Ok(RegistryKey(key: key))
+	}
+
+	fn get_handle() -> HKEY => self.key
+
+	fn get_text(name: str) -> String?
+	{
+		if let bytes = self.read_value(name, RRF_RT_REG_SZ)
+		{
+			return Some(String.from_wide(bytes.data as *u16))
+		}
+
+		return null
+	}
+
+	fn get_number(name: str) -> u64?
+	{
+		if let bytes = self.read_value(name, RRF_RT_REG_DWORD | RRF_RT_REG_QWORD)
+		{
+			return Some(if bytes.len == 4 { *(bytes.data as *u32) as u64 } else { *(bytes.data as *u64) })
+		}
+
+		return null
+	}
+
+	fn get_bytes(name: str) -> List<u8>? => self.read_value(name, RRF_RT_REG_BINARY)
+
+	fn set_text(name: str, value: str) -> bool
+	{
+		let text = value.to_wide()
+		return self.write_value(name, REG_SZ, text.data as *u8, (text.len + 1) * 2)
+	}
+
+	fn set_number(name: str, value: u32) -> bool => self.write_value(name, REG_DWORD, &value as *u8, 4)
+	fn set_large_number(name: str, value: u64) -> bool => self.write_value(name, REG_QWORD, &value as *u8, 8)
+	fn set_bytes(name: str, value: []u8) -> bool => self.write_value(name, REG_BINARY, value.data, value.len)
+	fn remove_value(name: str) -> bool => RegDeleteValueW(self.key, name.to_wide().data) == 0
+
+	fn list_keys() -> List<String>
+	{
+		var output = List<String>()
+		var name = List<u16>()
+		name.resize(NAME_LIMIT, 0)
+		var size = NAME_LIMIT as u32
+		while RegEnumKeyExW(self.key, output.len as u32, name.data, &size, null, null, null, null) == 0
+		{
+			output.add(String.from_wide(name.data))
+			size = NAME_LIMIT as u32
+		}
+
+		return output
+	}
+
+	fn list_values() -> List<String>
+	{
+		var output = List<String>()
+		var name = List<u16>()
+		name.resize(NAME_LIMIT, 0)
+		var size = NAME_LIMIT as u32
+		while RegEnumValueW(self.key, output.len as u32, name.data, &size, null, null, null, null) == 0
+		{
+			output.add(String.from_wide(name.data))
+			size = NAME_LIMIT as u32
+		}
+
+		return output
+	}
+
+	private fn read_value(name: str, kinds: u32) -> List<u8>?
+	{
+		let wide = name.to_wide()
+		var size: u32 = 0
+		if RegGetValueW(self.key, null, wide.data, kinds, null, null, &size) != 0
+		{
+			return null
+		}
+
+		var bytes = List<u8>()
+		bytes.resize(size as int, 0)
+		if RegGetValueW(self.key, null, wide.data, kinds, null, bytes.data, &size) != 0
+		{
+			return null
+		}
+
+		bytes.resize(size as int, 0)
+		return Some(bytes)
+	}
+
+	private fn write_value(name: str, kind: u32, data: *u8, size: int) -> bool
+	{
+		return RegSetValueExW(self.key, name.to_wide().data, 0, kind, data, size as u32) == 0
+	}
+}
+
+fn remove_registry_key(root: HKEY, path: str) -> bool
+{
+	assert(path.len > 0, "removing a whole registry root is not allowed")
+	return RegDeleteTreeW(root, path.to_wide().data) == 0
+}

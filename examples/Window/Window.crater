@@ -1,0 +1,7 @@
+[package]
+name = "theexedev/window"
+version = "0.0.1"
+type = "exe"
+
+[build]
+windowed = true

@@ -1,0 +1,35 @@
+fn show_message(text: str, title: str = "SkidLang")
+{
+	MessageBoxW(null, text.to_wide().data, title.to_wide().data, MB_OK | MB_ICONINFORMATION)
+}
+
+fn make_color(red: u8, green: u8, blue: u8) -> u32 => red as u32 | (green as u32 << 8) | (blue as u32 << 16)
+
+fn run_messages() -> int
+{
+	var message = MSG()
+	while GetMessageW(&message, null, 0, 0) > 0
+	{
+		TranslateMessage(&message)
+		DispatchMessageW(&message)
+	}
+
+	return message.wParam as int
+}
+
+fn get_function<T>(library: str, name: *u8) -> T?
+{
+	let module = LoadLibraryW(library.to_wide().data)
+	if module == null
+	{
+		return null
+	}
+
+	var address = GetProcAddress(module, name)
+	if address == null
+	{
+		return null
+	}
+
+	return Some(read_from(&address as *T))
+}

@@ -1,0 +1,5 @@
+fn main()
+{
+	forget(String.from("lost"))
+	print("done")
+}

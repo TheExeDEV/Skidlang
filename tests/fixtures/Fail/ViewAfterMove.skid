@@ -1,0 +1,12 @@
+fn take(own text: String)
+{
+	print(text)
+}
+
+fn main()
+{
+	let owner = String.from("abc")
+	let view = owner[0..2]
+	take(owner)
+	print(view)
+}

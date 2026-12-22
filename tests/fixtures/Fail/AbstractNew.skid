@@ -1,0 +1,9 @@
+abstract class Animal
+{
+	abstract fn speak() -> str
+}
+
+fn main()
+{
+	let animal = new Animal()
+}

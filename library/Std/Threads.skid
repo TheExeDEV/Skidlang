@@ -1,0 +1,177 @@
+private const WAIT_FOREVER: u32 = 0xFFFFFFFF
+
+private extern "kernel32.dll"
+{
+	fn CreateThread(attributes: *void, stack: u64, start: extern fn(*void) -> u32, argument: *void, flags: u32, id: *u32) -> *void
+	fn WaitForSingleObject(handle: *void, time: u32) -> u32
+	fn CloseHandle(handle: *void) -> i32
+	fn AcquireSRWLockExclusive(lock: **void)
+	fn ReleaseSRWLockExclusive(lock: **void)
+	fn SleepConditionVariableSRW(condition: **void, lock: **void, time: u32, flags: u32) -> i32
+	fn WakeConditionVariable(condition: **void)
+	fn WakeAllConditionVariable(condition: **void)
+	fn GetActiveProcessorCount(group: u16) -> u32
+}
+
+private struct ThreadStart<T>
+{
+	body: fn(own T)
+	value: T
+}
+
+struct Thread
+{
+	private handle: *void
+
+	drop
+	{
+		self.wait()
+	}
+
+	mut fn wait()
+	{
+		if self.handle == null
+		{
+			return
+		}
+
+		WaitForSingleObject(self.handle, WAIT_FOREVER)
+		CloseHandle(self.handle)
+		self.handle = null
+	}
+
+	mut fn detach()
+	{
+		CloseHandle(self.handle)
+		self.handle = null
+	}
+
+	static fn run(own body: fn()) -> Thread
+	{
+		let start = heap_allocate(size_of<fn()>()) as *fn()
+		write_to(start, body)
+		var thread = Thread()
+		thread.handle = CreateThread(null, 0, run_body, start, 0, null)
+		assert(thread.handle != null, "cannot start a thread")
+		return thread
+	}
+
+	static fn start<T>(own value: T, own body: fn(own T)) -> Thread
+	{
+		let start = heap_allocate(size_of<ThreadStart<T>>()) as *ThreadStart<T>
+		write_to(start, ThreadStart<T>(body: body, value: value))
+		var thread = Thread()
+		thread.handle = CreateThread(null, 0, run_thread<T>, start, 0, null)
+		assert(thread.handle != null, "cannot start a thread")
+		return thread
+	}
+}
+
+private fn run_body(argument: *void) -> u32
+{
+	let body = read_from(argument as *fn())
+	heap_release(argument)
+	body()
+	return 0
+}
+
+private fn run_thread<T>(argument: *void) -> u32
+{
+	let start = argument as *ThreadStart<T>
+	let body = read_from(&start.body)
+	let value = read_from(&start.value)
+	heap_release(argument)
+	body(value)
+	return 0
+}
+
+struct Mutex<T>
+{
+	private lock_state: *void
+	private value: T
+
+	fn lock() -> Guard<T>
+	{
+		AcquireSRWLockExclusive(&self.lock_state)
+		return Guard<T>.create(&self.lock_state, &self.value)
+	}
+
+	static fn create(own value: T) -> Mutex<T> => Mutex<T>(lock_state: null, value: value)
+}
+
+struct Guard<T>
+{
+	private lock_state: **void
+	private value: *T
+
+	drop
+	{
+		if self.lock_state != null
+		{
+			ReleaseSRWLockExclusive(self.lock_state)
+		}
+	}
+
+	static fn create(lock_state: **void, value: *T) -> Guard<T> => Guard<T>(lock_state: lock_state, value: value)
+
+	fn get() -> *T => self.value
+
+	fn wait_for(signal: Signal)
+	{
+		SleepConditionVariableSRW(&signal.state, self.lock_state, WAIT_FOREVER, 0)
+	}
+}
+
+struct Signal
+{
+	state: *void
+
+	fn wake_one()
+	{
+		WakeConditionVariable(&self.state)
+	}
+
+	fn wake_all()
+	{
+		WakeAllConditionVariable(&self.state)
+	}
+}
+
+struct Counter
+{
+	private value: int
+
+	fn add(amount: int) -> int => atomic_add(&self.value, amount) + amount
+	fn get() -> int => atomic_load(&self.value)
+
+	fn set(value: int)
+	{
+		atomic_store(&self.value, value)
+	}
+}
+
+fn get_processor_count() -> int => GetActiveProcessorCount(0xFFFF) as int
+
+fn run_parallel(count: int, body: fn(int))
+{
+	var position = 0
+	let next = &position
+	let action = &body
+	var threads = List<Thread>()
+	for index in 0..min(get_processor_count(), count)
+	{
+		threads.add(Thread.run(fn()
+		{
+			loop
+			{
+				let step = atomic_add(next, 1)
+				if step >= count
+				{
+					return
+				}
+
+				(*action)(step)
+			}
+		}))
+	}
+}

@@ -1,0 +1,6 @@
+import Std.Kernel
+
+fn main()
+{
+	let text = make_unicode(w"hello")
+}

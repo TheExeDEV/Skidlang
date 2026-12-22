@@ -1,0 +1,28 @@
+(12, 10)
+true
+Rex says Woof!
+Rex is 3
+Bim says Yip!
+Bim is 3
+named Bim
+12.566
+13.500
+0.000
+Green 3 ff 00000042 3.5 0.30000000000000004
+error: cannot divide 10 by zero
+6
+even 8
+null
+[1, 3, 5, 7, 9]
+[25, 49, 81]
+three = 3
+two = 22
+a-b--c
+12
+down 10
+down 5
+down 0
+18
+deferred
+drop Bim
+drop Rex

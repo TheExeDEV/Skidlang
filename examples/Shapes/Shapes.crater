@@ -1,0 +1,4 @@
+[package]
+name = "theexedev/shapes"
+version = "0.0.1"
+type = "exe"

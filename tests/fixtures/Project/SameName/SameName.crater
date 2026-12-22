@@ -1,0 +1,3 @@
+[package]
+name = "local/same-name"
+version = "1.0.0"

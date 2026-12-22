@@ -1,0 +1,20 @@
+struct Box
+{
+	private value: int
+}
+
+class Safe
+{
+	private code: int
+
+	init()
+	{
+		self.code = 1
+	}
+}
+
+fn main()
+{
+	let safe = new Safe()
+	print(safe.code)
+}

@@ -1,0 +1,13 @@
+version = 1
+
+[packages."theexedev/json"]
+version = "1.0.0"
+path = "SkidPackages/theexedev/json"
+
+[packages."theexedev/shapes"]
+version = "1.2.4"
+path = "SkidPackages/theexedev/shapes"
+
+[packages."theexedev/text"]
+version = "2.0.0"
+path = "SkidPackages/theexedev/text"

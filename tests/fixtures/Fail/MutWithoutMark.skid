@@ -1,0 +1,10 @@
+fn grow(mut value: int)
+{
+	value += 1
+}
+
+fn main()
+{
+	var value = 1
+	grow(value)
+}

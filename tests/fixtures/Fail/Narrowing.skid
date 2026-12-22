@@ -1,0 +1,5 @@
+fn main()
+{
+	let large: int = 5
+	let small: u8 = large
+}

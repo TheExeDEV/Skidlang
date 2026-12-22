@@ -1,0 +1,42 @@
+import Std.Win32
+
+const WINDOW_WIDTH: i32 = 640
+const WINDOW_HEIGHT: i32 = 360
+
+fn paint(window: HWND)
+{
+	var state = PAINTSTRUCT()
+	var area = RECT()
+	let device = BeginPaint(window, &state)
+	GetClientRect(window, &area)
+	let brush = CreateSolidBrush(make_color(24, 26, 32))
+	FillRect(device, &area, brush)
+	DeleteObject(brush)
+	SetTextColor(device, make_color(240, 120, 60))
+	SetBkMode(device, TRANSPARENT)
+	DrawTextW(device, w"Hello from SkidLang", -1, &area, DT_CENTER | DT_VCENTER | DT_SINGLELINE)
+	EndPaint(window, &state)
+}
+
+fn on_message(window: HWND, message: u32, wparam: u64, lparam: i64) -> i64
+{
+	match message
+	{
+		WM_PAINT => paint(window)
+		WM_DESTROY => PostQuitMessage(0)
+		else => return DefWindowProcW(window, message, wparam, lparam)
+	}
+
+	return 0
+}
+
+fn main() -> int
+{
+	let instance = GetModuleHandleW(null)
+	var description = WNDCLASSEXW(lpfnWndProc: on_message, hInstance: instance, lpszClassName: w"SkidWindow")
+	RegisterClassExW(&description)
+	let window = CreateWindowExW(
+		0, w"SkidWindow", w"SkidLang window", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, WINDOW_WIDTH, WINDOW_HEIGHT, null, null, instance, null)
+	ShowWindow(window, SW_SHOW)
+	return run_messages()
+}

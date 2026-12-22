@@ -1,0 +1,385 @@
+import Std.Network
+import Std.Json
+
+private const HEADER_LIMIT: int = 65536
+private const BODY_LIMIT: int = 16777216
+private const READ_SIZE: int = 16384
+private const IDLE_TIME: int = 15000
+private const SHOW_NORMAL: i32 = 1
+private const SHELL_ERRORS: u64 = 32
+
+private extern "kernel32.dll"
+{
+	fn TrySubmitThreadpoolCallback(callback: extern fn(*void, *void), context: *void, environment: *void) -> i32
+}
+
+private extern "shell32.dll"
+{
+	fn ShellExecuteW(owner: *void, action: *u16, file: *u16, arguments: *u16, directory: *u16, show: i32) -> u64
+}
+
+struct Request
+{
+	method: String
+	path: String
+	query: String
+	headers: Map<String, String>
+	body: String
+
+	fn get_header(name: str) -> str
+	{
+		if let value = self.headers.get(name.to_lower())
+		{
+			return *value
+		}
+
+		return ""
+	}
+
+	fn get_query(name: str) -> String
+	{
+		for part in self.query.split("&")
+		{
+			let split = part.find("=")
+			let key = if split < 0 { part } else { part[..split] }
+			if decode_url(key) == name
+			{
+				return if split < 0 { String() } else { decode_url(part[split + 1..]) }
+			}
+		}
+
+		return String()
+	}
+
+	fn get_json() -> Result<Json, Error> => Json.parse(self.body)
+}
+
+struct Response
+{
+	status: int = 200
+	content_type: String = "text/plain; charset=utf-8"
+	headers: Map<String, String>
+	body: String
+
+	mut fn send_text(text: str)
+	{
+		self.body = String.from(text)
+	}
+
+	mut fn send_html(text: str)
+	{
+		self.content_type = "text/html; charset=utf-8"
+		self.body = String.from(text)
+	}
+
+	mut fn send_json(text: str)
+	{
+		self.content_type = "application/json"
+		self.body = String.from(text)
+	}
+
+	mut fn send_error(status: int, text: str)
+	{
+		self.status = status
+		self.send_text(text)
+	}
+
+	mut fn set_header(name: str, value: str)
+	{
+		assert(!name.contains("\n") && !value.contains("\n"), "a header cannot contain a line break")
+		self.headers.set(String.from(name), String.from(value))
+	}
+}
+
+type RouteHandler = fn(Request, mut Response)
+
+private struct Route
+{
+	method: String
+	path: String
+	handler: RouteHandler
+}
+
+private struct Connection
+{
+	socket: Socket
+	server: *Server
+}
+
+struct Server
+{
+	port: u16
+	is_public: bool
+	private routes: List<Route>
+
+	init(port: u16, is_public: bool = false)
+	{
+		self.port = port
+		self.is_public = is_public
+	}
+
+	mut fn add_route(method: str, path: str, own handler: RouteHandler)
+	{
+		self.routes.add(Route(method: String.from(method), path: String.from(path), handler: handler))
+	}
+
+	fn get_response(request: Request) -> Response
+	{
+		var response = Response()
+		var is_known = false
+		for route in self.routes
+		{
+			let is_prefix = route.path.ends_with("*") && request.path.starts_with(route.path[..route.path.len - 1])
+			if route.path != request.path && !is_prefix
+			{
+				continue
+			}
+
+			is_known = true
+			if route.method == request.method || (route.method == "GET" && request.method == "HEAD")
+			{
+				route.handler(request, mut response)
+				return response
+			}
+		}
+
+		if is_known
+		{
+			response.send_error(405, "Method Not Allowed")
+		}
+		else
+		{
+			response.send_error(404, "Not Found")
+		}
+
+		return response
+	}
+
+	fn listen()
+	{
+		let listener = Socket.listen_at(self.port, self.is_public).unwrap()
+		loop
+		{
+			var accepted = listener.accept_next()
+			if accepted.is_some()
+			{
+				let connection = heap_allocate(size_of<Connection>()) as *Connection
+				write_to(connection, Connection(socket: accepted.unwrap(), server: &self))
+				if TrySubmitThreadpoolCallback(serve_connection, connection, null) == 0
+				{
+					drop_at(connection)
+					heap_release(connection)
+				}
+			}
+		}
+	}
+}
+
+private fn get_reason(status: int) -> str
+{
+	return match status
+	{
+		200 => "OK"
+		201 => "Created"
+		204 => "No Content"
+		301 => "Moved Permanently"
+		302 => "Found"
+		400 => "Bad Request"
+		401 => "Unauthorized"
+		403 => "Forbidden"
+		404 => "Not Found"
+		405 => "Method Not Allowed"
+		413 => "Content Too Large"
+		500 => "Internal Server Error"
+		else => "Status"
+	}
+}
+
+private fn serve_connection(instance: *void, context: *void)
+{
+	let connection = read_from(context as *Connection)
+	heap_release(context)
+	connection.socket.set_timeout(IDLE_TIME)
+	var pending = String()
+	while serve_request(connection, mut pending)
+	{
+	}
+
+	connection.socket.finish()
+}
+
+private fn receive_more(socket: Socket, mut pending: String) -> bool
+{
+	pending.reserve(pending.len + READ_SIZE)
+	let count = socket.receive(pending.data[pending.len..pending.capacity])
+	if count <= 0
+	{
+		return false
+	}
+
+	pending.len += count
+	return true
+}
+
+private fn serve_request(connection: Connection, mut pending: String) -> bool
+{
+	var header_end = pending.find("\r\n\r\n")
+	while header_end < 0
+	{
+		if pending.len > HEADER_LIMIT || !receive_more(connection.socket, mut pending)
+		{
+			return false
+		}
+
+		header_end = pending.find("\r\n\r\n")
+	}
+
+	var request = Request()
+	if !read_head(mut request, pending[..header_end])
+	{
+		send_failure(connection.socket, 400)
+		return false
+	}
+
+	let length_text = request.get_header("content-length")
+	let length = if length_text.is_empty() { 0 } else { length_text.to_int().unwrap_or(-1) }
+	if length < 0 || !request.get_header("transfer-encoding").is_empty()
+	{
+		send_failure(connection.socket, 400)
+		return false
+	}
+
+	if length > BODY_LIMIT
+	{
+		send_failure(connection.socket, 413)
+		return false
+	}
+
+	let start = header_end + 4
+	while pending.len < start + length
+	{
+		if !receive_more(connection.socket, mut pending)
+		{
+			return false
+		}
+	}
+
+	request.body.add(pending[start..start + length])
+	let rest = String.from(pending[start + length..])
+	pending = rest
+	let is_kept = request.get_header("connection").to_lower() != "close"
+	let response = connection.server.get_response(request)
+	return send_response(connection.socket, response, request.method == "HEAD", is_kept) && is_kept
+}
+
+private fn read_head(mut request: Request, head: str) -> bool
+{
+	let lines = head.split("\r\n")
+	let parts = lines[0].split(" ")
+	if parts.len != 3 || !parts[2].starts_with("HTTP/1.") || !parts[1].starts_with("/")
+	{
+		return false
+	}
+
+	request.method = String.from(parts[0])
+	let mark = parts[1].find("?")
+	request.path = decode_url(if mark < 0 { parts[1] } else { parts[1][..mark] })
+	if mark >= 0
+	{
+		request.query = String.from(parts[1][mark + 1..])
+	}
+
+	for line in lines[1..]
+	{
+		let split = line.find(":")
+		if split <= 0
+		{
+			return false
+		}
+
+		request.headers.set(line[..split].to_lower(), String.from(line[split + 1..].trim()))
+	}
+
+	return true
+}
+
+private fn send_failure(socket: Socket, status: int)
+{
+	var response = Response()
+	response.send_error(status, get_reason(status))
+	send_response(socket, response, false, false)
+}
+
+private fn send_response(socket: Socket, response: Response, is_head: bool, is_kept: bool) -> bool
+{
+	var output = String()
+	output.reserve(response.body.len + 512)
+	output.add("HTTP/1.1 {response.status} {get_reason(response.status)}\r\n")
+	output.add("Content-Type: {response.content_type}\r\nContent-Length: {response.body.len}\r\n")
+	output.add(if is_kept { "Connection: keep-alive\r\n" } else { "Connection: close\r\n" })
+	for entry in response.headers
+	{
+		output.add("{entry.key}: {entry.value}\r\n")
+	}
+
+	output.add("\r\n")
+	if !is_head
+	{
+		output.add(response.body)
+	}
+
+	return socket.send_text(output)
+}
+
+fn decode_url(text: str) -> String
+{
+	var output = String()
+	var index = 0
+	while index < text.len
+	{
+		let code = text[index]
+		index += 1
+		if code == '%' && index + 2 <= text.len
+		{
+			if let value = text[index..index + 2].to_int(16)
+			{
+				output.add_byte(value as u8)
+				index += 2
+				continue
+			}
+		}
+
+		output.add_byte(if code == '+' { ' ' } else { code })
+	}
+
+	return output
+}
+
+fn escape_html(text: str) -> String
+{
+	var output = String()
+	for code in text
+	{
+		match code
+		{
+			'&' => output.add("&amp;")
+			'<' => output.add("&lt;")
+			'>' => output.add("&gt;")
+			'"' => output.add("&quot;")
+			'\'' => output.add("&#39;")
+			else => output.add_byte(code)
+		}
+	}
+
+	return output
+}
+
+fn open_window(address: str)
+{
+	let arguments = "--app={address}"
+	let result = ShellExecuteW(null, w"open", w"msedge", arguments.to_wide().data, null, SHOW_NORMAL)
+	if result <= SHELL_ERRORS
+	{
+		ShellExecuteW(null, w"open", address.to_wide().data, null, null, SHOW_NORMAL)
+	}
+}

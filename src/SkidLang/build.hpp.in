@@ -1,0 +1,4 @@
+#pragma once
+
+#define BUILD_VERSION "@PROJECT_VERSION@"
+#define BUILD_CONFIGURATION "@CMAKE_BUILD_TYPE@"

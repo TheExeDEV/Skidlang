@@ -1,0 +1,12 @@
+export fn get_distance(x: f64, y: f64) -> f64 => sqrt(x * x + y * y)
+
+export fn get_total(items: *i32, count: i32) -> i64
+{
+	var total: i64 = 0
+	for item in items[0..count]
+	{
+		total += item
+	}
+
+	return total
+}

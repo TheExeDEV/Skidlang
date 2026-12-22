@@ -1,0 +1,24 @@
+import Std.Json
+import Std.Web
+
+const PORT: u16 = 8080
+
+fn show_page(request: Request, mut response: Response)
+{
+	response.send_html(embed("Index.html"))
+}
+
+fn say_hello(request: Request, mut response: Response)
+{
+	let name = request.get_query("name")
+	response.send_json(`{"message": "Hello, ` + escape_json(name) + `!"}`)
+}
+
+fn main()
+{
+	var server = Server(PORT)
+	server.add_route("GET", "/", show_page)
+	server.add_route("GET", "/api/hello", say_hello)
+	open_window("http://127.0.0.1:{PORT}/")
+	server.listen()
+}

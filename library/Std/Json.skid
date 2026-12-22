@@ -1,0 +1,383 @@
+enum Json
+{
+	Null
+	Boolean(value: bool)
+	Number(value: f64)
+	Text(value: String)
+	Array(items: List<Json>)
+	Object(fields: Map<String, Json>)
+
+	static fn create_object() -> Json => Json.Object(Map<String, Json>())
+	static fn create_array() -> Json => Json.Array(List<Json>())
+	static fn from(text: str) -> Json => Json.Text(String.from(text))
+
+	static fn parse(text: str) -> Result<Json, Error>
+	{
+		var reader = JsonReader(text: text)
+		let value = reader.read_value(0)?
+		reader.skip_space()
+		if reader.position != text.len
+		{
+			return Err(reader.make_error("unexpected text after the value"))
+		}
+
+		return Ok(value)
+	}
+
+	fn get(name: str) -> *Json
+	{
+		match self
+		{
+			Object(fields) => return fields.get(name)
+			else => return null
+		}
+	}
+
+	fn get_number() -> f64?
+	{
+		match self
+		{
+			Number(value) => return value
+			else => return null
+		}
+	}
+
+	fn get_text() -> str?
+	{
+		match self
+		{
+			Text(value) => return Some(value)
+			else => return null
+		}
+	}
+
+	fn get_items() -> []Json
+	{
+		match self
+		{
+			Array(items) => return items
+			else => return zeroed<[]Json>()
+		}
+	}
+
+	mut fn set(name: str, own value: Json)
+	{
+		match self
+		{
+			Object(fields) => fields.set(String.from(name), value)
+			else => panic("only an object has fields")
+		}
+	}
+
+	mut fn add(own value: Json)
+	{
+		match self
+		{
+			Array(items) => items.add(value)
+			else => panic("only an array has items")
+		}
+	}
+
+	fn write(mut output: String)
+	{
+		match self
+		{
+			Null => output.add("null")
+			Boolean(value) => output.add(if value { "true" } else { "false" })
+			Number(value) =>
+			{
+				if value == floor(value) && abs(value) < 9007199254740992.0
+				{
+					output.add("{value as int}")
+				}
+				else
+				{
+					output.add("{value}")
+				}
+			}
+			Text(value) => write_quoted(mut output, value)
+			Array(items) =>
+			{
+				output.add("[")
+				for index, item in items
+				{
+					if index > 0
+					{
+						output.add(",")
+					}
+
+					item.write(mut output)
+				}
+
+				output.add("]")
+			}
+			Object(fields) =>
+			{
+				output.add("\{")
+				for index, entry in fields
+				{
+					if index > 0
+					{
+						output.add(",")
+					}
+
+					write_quoted(mut output, entry.key)
+					output.add(":")
+					entry.value.write(mut output)
+				}
+
+				output.add("\}")
+			}
+		}
+	}
+
+	fn to_string() -> String
+	{
+		var output = String()
+		self.write(mut output)
+		return output
+	}
+}
+
+private const MAXIMUM_DEPTH: int = 200
+
+private struct JsonReader
+{
+	text: str
+	position: int
+
+	fn make_error(reason: str) -> Error => Error.from("{reason} at position {self.position}")
+
+	fn get_code() -> u8 => if self.position < self.text.len { self.text[self.position] } else { 0 }
+
+	mut fn skip_space()
+	{
+		while self.position < self.text.len && is_space(self.text[self.position])
+		{
+			self.position += 1
+		}
+	}
+
+	mut fn read_word(word: str) -> bool
+	{
+		if !self.text[self.position..].starts_with(word)
+		{
+			return false
+		}
+
+		self.position += word.len
+		return true
+	}
+
+	mut fn read_value(depth: int) -> Result<Json, Error>
+	{
+		self.skip_space()
+		if depth > MAXIMUM_DEPTH
+		{
+			return Err(self.make_error("the value is nested too deeply"))
+		}
+
+		let code = self.get_code()
+		if code == '"'
+		{
+			return Ok(Json.Text(self.read_text()?))
+		}
+
+		if code == '['
+		{
+			return self.read_array(depth)
+		}
+
+		if code == '\{'
+		{
+			return self.read_object(depth)
+		}
+
+		if self.read_word("true")
+		{
+			return Ok(Json.Boolean(true))
+		}
+
+		if self.read_word("false")
+		{
+			return Ok(Json.Boolean(false))
+		}
+
+		if self.read_word("null")
+		{
+			return Ok(Json.Null)
+		}
+
+		let start = self.position
+		while "+-.eE0123456789".contains(self.text[self.position..min(self.position + 1, self.text.len)]) && self.position < self.text.len
+		{
+			self.position += 1
+		}
+
+		if let number = self.text[start..self.position].to_float()
+		{
+			return Ok(Json.Number(number))
+		}
+
+		return Err(self.make_error("expected a value"))
+	}
+
+	mut fn read_array(depth: int) -> Result<Json, Error>
+	{
+		var items = List<Json>()
+		self.position += 1
+		self.skip_space()
+		if self.read_word("]")
+		{
+			return Ok(Json.Array(items))
+		}
+
+		loop
+		{
+			items.add(self.read_value(depth + 1)?)
+			self.skip_space()
+			if self.read_word("]")
+			{
+				return Ok(Json.Array(items))
+			}
+
+			if !self.read_word(",")
+			{
+				return Err(self.make_error("expected ',' or ']'"))
+			}
+		}
+	}
+
+	mut fn read_object(depth: int) -> Result<Json, Error>
+	{
+		var fields = Map<String, Json>()
+		self.position += 1
+		self.skip_space()
+		if self.read_word("\}")
+		{
+			return Ok(Json.Object(fields))
+		}
+
+		loop
+		{
+			self.skip_space()
+			if self.get_code() != '"'
+			{
+				return Err(self.make_error("expected a field name"))
+			}
+
+			let name = self.read_text()?
+			self.skip_space()
+			if !self.read_word(":")
+			{
+				return Err(self.make_error("expected ':'"))
+			}
+
+			fields.set(name, self.read_value(depth + 1)?)
+			self.skip_space()
+			if self.read_word("\}")
+			{
+				return Ok(Json.Object(fields))
+			}
+
+			if !self.read_word(",")
+			{
+				return Err(self.make_error("expected ',' or '\}'"))
+			}
+		}
+	}
+
+	mut fn read_unit() -> int?
+	{
+		if self.position + 4 > self.text.len
+		{
+			return null
+		}
+
+		let value = self.text[self.position..self.position + 4].to_int(16)
+		self.position += 4
+		return value
+	}
+
+	mut fn read_text() -> Result<String, Error>
+	{
+		var output = String()
+		self.position += 1
+		loop
+		{
+			let code = self.get_code()
+			if self.position >= self.text.len || code < 0x20
+			{
+				return Err(self.make_error("the text is never closed"))
+			}
+
+			self.position += 1
+			if code == '"'
+			{
+				return Ok(output)
+			}
+
+			if code != '\\'
+			{
+				output.add_byte(code)
+				continue
+			}
+
+			let escape = self.get_code()
+			self.position += 1
+			match escape
+			{
+				'n' => output.add_byte('\n')
+				't' => output.add_byte('\t')
+				'r' => output.add_byte('\r')
+				'b' => output.add_byte(8)
+				'f' => output.add_byte(12)
+				'"', '\\', '/' => output.add_byte(escape)
+				'u' =>
+				{
+					var unit = self.read_unit().unwrap_or(-1)
+					if unit >= 0xD800 && unit < 0xDC00 && self.read_word("\\u")
+					{
+						let second = self.read_unit().unwrap_or(-1)
+						unit = if second >= 0xDC00 && second < 0xE000 { 0x10000 + ((unit - 0xD800) << 10) + second - 0xDC00 } else { -1 }
+					}
+
+					if unit < 0
+					{
+						return Err(self.make_error("wrong unicode escape"))
+					}
+
+					output.add_code(unit as u32)
+				}
+				else => return Err(self.make_error("unknown escape"))
+			}
+		}
+	}
+}
+
+private fn write_quoted(mut output: String, text: str)
+{
+	output.add_byte('"')
+	output.add(escape_json(text))
+	output.add_byte('"')
+}
+
+fn escape_json(text: str) -> String
+{
+	var output = String()
+	for code in text
+	{
+		match code
+		{
+			'"' => output.add("\\\"")
+			'\\' => output.add("\\\\")
+			'\n' => output.add("\\n")
+			'\r' => output.add("\\r")
+			'\t' => output.add("\\t")
+			0..=31 => output.add("\\u{code:04x}")
+			else => output.add_byte(code)
+		}
+	}
+
+	return output
+}

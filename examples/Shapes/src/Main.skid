@@ -1,0 +1,50 @@
+abstract class Shape
+{
+	name: String
+
+	init(name: str)
+	{
+		self.name = String.from(name)
+	}
+
+	abstract fn get_area() -> f64
+	virtual fn describe() -> String => "{self.name} with area {self.get_area():.2}"
+}
+
+class Circle : Shape
+{
+	private radius: f64
+
+	init(radius: f64) : super("circle")
+	{
+		self.radius = radius
+	}
+
+	override fn get_area() -> f64 => 3.14159 * self.radius * self.radius
+}
+
+class Rectangle : Shape
+{
+	private width: f64
+	private height: f64
+
+	init(width: f64, height: f64) : super("rectangle")
+	{
+		self.width = width
+		self.height = height
+	}
+
+	override fn get_area() -> f64 => self.width * self.height
+	override fn describe() -> String => super.describe() + ", {self.width} x {self.height}"
+}
+
+fn main()
+{
+	var shapes = List<Shape>()
+	shapes.add(new Circle(2.0))
+	shapes.add(new Rectangle(3.0, 4.0))
+	for index, shape in shapes
+	{
+		print("{index + 1}. {shape.describe()}")
+	}
+}

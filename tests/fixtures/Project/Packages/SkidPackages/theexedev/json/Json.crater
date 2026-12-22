@@ -1,0 +1,7 @@
+[package]
+name = "theexedev/json"
+version = "1.0.0"
+type = "package"
+
+[dependencies]
+Text = "theexedev/text^2"

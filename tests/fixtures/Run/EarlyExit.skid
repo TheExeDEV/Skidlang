@@ -1,0 +1,85 @@
+struct Pair
+{
+	first: String
+	second: String
+	third: String = String.from("a default that owns {1} memory")
+}
+
+enum Shape
+{
+	Named(name: String, other: String)
+	Empty
+}
+
+class Node
+{
+	name: String
+	other: String
+
+	init(own name: String, own other: String)
+	{
+		self.name = name
+		self.other = other
+	}
+}
+
+class Plain
+{
+	name: String
+	other: String
+}
+
+fn make(text: str) -> String => String.from("{text} is long enough to need memory")
+
+fn fail(is_failing: bool) -> Result<String, String>
+{
+	if is_failing
+	{
+		return Err(make("error"))
+	}
+
+	return Ok(make("value"))
+}
+
+fn join(own first: String, own second: String) -> String => "{first}{second}"
+
+fn try_struct(flag: bool) -> Result<Pair, String> => Ok(Pair(first: make("a"), second: fail(flag)?))
+fn try_variant(flag: bool) -> Result<Shape, String> => Ok(Shape.Named(make("a"), fail(flag)?))
+fn try_class(flag: bool) -> Result<Node, String> => Ok(new Node(make("a"), fail(flag)?))
+fn try_plain(flag: bool) -> Result<Plain, String> => Ok(new Plain(make("a"), fail(flag)?))
+fn try_call(flag: bool) -> Result<String, String> => Ok(join(make("a"), fail(flag)?))
+fn try_list(flag: bool) -> Result<List<String>, String> => Ok(List.from([make("a"), make("b"), fail(flag)?]))
+fn try_text(flag: bool) -> Result<String, String> => Ok("{make("a")} and {fail(flag)?}")
+fn try_nested(flag: bool) -> Result<Pair, String> => Ok(Pair(join(make("a"), make("b")), join(make("c"), fail(flag)?)))
+fn try_receiver(flag: bool) -> Result<bool, String> => Ok(make("a").starts_with(fail(flag)?))
+fn try_sum(flag: bool) -> Result<bool, String> => Ok(make("a") == fail(flag)?)
+fn try_object(flag: bool) -> Result<int, String>
+{
+	let nodes: [2]Node = [new Node(make("a"), make("b")), new Node(make("c"), fail(flag)?)]
+	return Ok(nodes[1].other.len)
+}
+
+fn try_optional(flag: bool) -> String?
+{
+	let empty: String? = null
+	return Some(join(make("a"), if flag { empty? } else { make("b") }))
+}
+
+fn main()
+{
+	for flag in [false, true]
+	{
+		print("{try_struct(flag).is_ok()} {get_live_blocks()}")
+		print("{try_variant(flag).is_ok()} {get_live_blocks()}")
+		print("{try_class(flag).is_ok()} {get_live_blocks()}")
+		print("{try_plain(flag).is_ok()} {get_live_blocks()}")
+		print("{try_call(flag).is_ok()} {get_live_blocks()}")
+		print("{try_list(flag).is_ok()} {get_live_blocks()}")
+		print("{try_text(flag).is_ok()} {get_live_blocks()}")
+		print("{try_nested(flag).is_ok()} {get_live_blocks()}")
+		print("{try_receiver(flag).is_ok()} {get_live_blocks()}")
+		print("{try_sum(flag).is_ok()} {get_live_blocks()}")
+		print("{try_object(flag).is_ok()} {get_live_blocks()}")
+		print("{try_optional(flag).is_some()} {get_live_blocks()}")
+	}
+}

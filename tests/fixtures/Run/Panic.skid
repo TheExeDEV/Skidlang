@@ -1,0 +1,7 @@
+fn main()
+{
+	var items = List.from([1, 2, 3])
+	let index = items.len + 4
+	print("before")
+	print(items[index])
+}

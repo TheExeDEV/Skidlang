@@ -1,0 +1,6 @@
+fn take(text: String) -> String => text
+
+fn main()
+{
+	print(take(String.from("a")))
+}

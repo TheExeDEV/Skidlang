@@ -1,0 +1,6 @@
+fn make(text: String) -> fn() -> int => fn() => text.len
+
+fn main()
+{
+	print(make(String.from("abc"))())
+}

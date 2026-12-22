@@ -1,0 +1,13 @@
+fn take(own text: String)
+{
+	print(text)
+}
+
+fn main()
+{
+	let text = String.from("a")
+	for index in 0..2
+	{
+		take(text)
+	}
+}

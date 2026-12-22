@@ -1,0 +1,7 @@
+json with text
+json reader
+shapes with text
+near
+7
+Right
+own reader

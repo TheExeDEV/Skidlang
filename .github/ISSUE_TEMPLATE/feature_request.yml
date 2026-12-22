@@ -1,0 +1,34 @@
+name: Feature request
+description: An idea for the language, the library or the tools
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is hard today
+      description: What you want to write and where SkidLang gets in the way.
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you would like
+      description: How it should work. Code before and after makes it clear.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Language
+        - Standard library
+        - WinAPI
+        - Drivers
+        - Projects and packages
+        - Editors and tools
+        - Other
+    validations:
+      required: true

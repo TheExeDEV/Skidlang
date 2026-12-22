@@ -1,0 +1,27 @@
+import Std.Win32
+
+const ECHO_CODE: u32 = 0x222000
+
+fn main() -> int
+{
+	let device = CreateFileW(w"\\\\.\\SkidEcho", GENERIC_READ | GENERIC_WRITE, 0, null, OPEN_EXISTING, 0, null)
+	if device == INVALID_HANDLE_VALUE
+	{
+		print("the driver is not loaded, code {GetLastError()}")
+		return 1
+	}
+
+	let message = "hello from user mode"
+	var answer: [64]u8
+	var count: u32 = 0
+	let is_sent = DeviceIoControl(device, ECHO_CODE, message.data, message.len as u32, &answer, 64, &count, null)
+	CloseHandle(device)
+	if is_sent == 0
+	{
+		print("the driver refused the request, code {GetLastError()}")
+		return 1
+	}
+
+	print(answer[0..count] as str)
+	return 0
+}

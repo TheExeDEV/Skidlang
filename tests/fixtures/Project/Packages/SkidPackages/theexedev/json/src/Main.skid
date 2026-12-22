@@ -1,0 +1,17 @@
+import Reader
+import Text
+
+fn describe() -> String
+{
+	return String.from("json with {Text.describe()}")
+}
+
+fn make_reader() -> Reader
+{
+	return Reader()
+}
+
+test "belongs to the package"
+{
+	assert(false)
+}

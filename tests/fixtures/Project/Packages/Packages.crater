@@ -1,0 +1,10 @@
+[package]
+name = "local/packages"
+version = "1.0.0"
+type = "exe"
+description = "Read by crater"
+
+[dependencies]
+Json = "theexedev/json^1"
+shapes = "registry#theexedev/shapes^1.2.3"
+Near = "local/near@path:Near"

@@ -1,0 +1,85 @@
+import Std.Win32
+
+private const PATH_LIMIT: int = 32768
+
+struct ProcessEntry
+{
+	id: int
+	parent_id: int
+	name: String
+}
+
+struct Process
+{
+	private information: PROCESS_INFORMATION
+
+	drop
+	{
+		if self.information.hProcess != null
+		{
+			CloseHandle(self.information.hThread)
+			CloseHandle(self.information.hProcess)
+		}
+	}
+
+	static fn start(line: str) -> Result<Process, Error>
+	{
+		var process = Process()
+		var startup = STARTUPINFOW()
+		let command = line.to_wide()
+		if CreateProcessW(null, command.data, null, null, 1, 0, null, null, &startup, &process.information) == 0
+		{
+			return Err(Error.from("cannot start {line}", GetLastError() as int))
+		}
+
+		return Ok(process)
+	}
+
+	fn get_id() -> int => self.information.dwProcessId as int
+
+	fn wait() -> int
+	{
+		var code: u32 = 0
+		WaitForSingleObject(self.information.hProcess, INFINITE)
+		GetExitCodeProcess(self.information.hProcess, &code)
+		return code as int
+	}
+
+	fn stop() -> bool => TerminateProcess(self.information.hProcess, 1) != 0
+}
+
+fn list_processes() -> List<ProcessEntry>
+{
+	var output = List<ProcessEntry>()
+	let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+	defer CloseHandle(snapshot)
+	var entry = PROCESSENTRY32W()
+	var is_found = Process32FirstW(snapshot, &entry) != 0
+	while is_found
+	{
+		output.add(ProcessEntry(id: entry.th32ProcessID as int, parent_id: entry.th32ParentProcessID as int, name: String.from_wide(&entry.szExeFile as *u16)))
+		is_found = Process32NextW(snapshot, &entry) != 0
+	}
+
+	return output
+}
+
+fn get_program_path() -> String
+{
+	var path = List<u16>()
+	path.resize(PATH_LIMIT, 0)
+	GetModuleFileNameW(null, path.data, PATH_LIMIT as u32)
+	return String.from_wide(path.data)
+}
+
+fn get_variable(name: str) -> String?
+{
+	var value = List<u16>()
+	value.resize(PATH_LIMIT, 0)
+	if GetEnvironmentVariableW(name.to_wide().data, value.data, PATH_LIMIT as u32) == 0
+	{
+		return null
+	}
+
+	return String.from_wide(value.data)
+}

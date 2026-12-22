@@ -1,0 +1,13 @@
+import Std.Kernel
+
+fn unload(driver: *DriverObject)
+{
+	debug_print("driver unloaded")
+}
+
+fn driver_main(driver: *DriverObject, path: *UnicodeString) -> i32
+{
+	driver.unload = unload
+	debug_print("driver loaded")
+	return STATUS_SUCCESS
+}

@@ -1,0 +1,1 @@
+error: has more than one .crater file, keep one of them
