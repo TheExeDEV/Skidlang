@@ -38,7 +38,7 @@ fn main()
 1. Unpack the release and add its directory to `PATH`. It contains `skid.exe` and the `toolchain` directory with the compiler and the linker of LLVM.
 2. Open a new terminal and run `skid doctor`.
 
-Visual Studio, the Windows SDK and the WDK are not needed. If you build `skid` from source, copy `clang.exe` and `lld-link.exe` to `toolchain` next to it, or install LLVM 21 or newer.
+Visual Studio, the Windows SDK and the WDK are not needed. If you build `skid` from source, run `python scripts/get_toolchain.py` with Python 3.14 and keep `toolchain` next to `skid.exe`, or install LLVM 21 or newer.
 
 ## Start
 

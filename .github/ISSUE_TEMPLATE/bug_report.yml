@@ -1,0 +1,56 @@
+name: Bug report
+description: Something in SkidLang does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! The smaller the example, the faster it gets fixed. Remove passwords, tokens and personal data from everything you paste.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: code
+    attributes:
+      label: Code that shows it
+      description: The smallest SkidLang program that makes it happen.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The full text that `skid` or your program printed.
+      render: text
+
+  - type: textarea
+    id: doctor
+    attributes:
+      label: skid doctor
+      description: The output of `skid doctor`. It contains paths, so hide your user name if you do not want to show it.
+      render: text
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Compiler
+        - Standard library
+        - WinAPI
+        - Drivers
+        - Projects and packages
+        - Documentation
+        - Not sure
+    validations:
+      required: true

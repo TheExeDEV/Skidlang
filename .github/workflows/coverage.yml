@@ -1,0 +1,42 @@
+name: Coverage
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Prepare LLVM
+        uses: ./.github/actions/prepare
+
+      - name: Build with coverage counters
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=g++ -DSKID_COVERAGE=ON
+          cmake --build build
+
+      - name: Test
+        run: python tests/run.py --skid build/skid
+
+      - name: Report
+        run: |
+          pip install --quiet gcovr
+          gcovr --root . --filter 'src/SkidLang/' --exclude-throw-branches --exclude-unreachable-branches --gcov-ignore-parse-errors=negative_hits.warn_once_per_file --markdown-summary "$GITHUB_STEP_SUMMARY" --print-summary

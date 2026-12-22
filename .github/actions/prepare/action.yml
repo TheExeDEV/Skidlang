@@ -1,0 +1,27 @@
+name: Prepare LLVM
+description: Put the compiler and the linker where skid finds them
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the toolchain
+      if: runner.os == 'Windows'
+      uses: actions/cache@v6
+      with:
+        path: toolchain
+        key: toolchain-${{ hashFiles('scripts/get_toolchain.py') }}
+
+    - name: Download the toolchain
+      if: runner.os == 'Windows'
+      shell: bash
+      run: python scripts/get_toolchain.py
+
+    - name: Install LLVM and Wine
+      if: runner.os == 'Linux'
+      shell: bash
+      run: bash scripts/install_linux_tools.sh
+
+    - name: Use the downloaded toolchain
+      if: runner.os == 'Windows'
+      shell: bash
+      run: cygpath --windows "$PWD/toolchain" >> "$GITHUB_PATH"

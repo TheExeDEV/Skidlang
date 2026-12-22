@@ -9,6 +9,8 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 	set(CMAKE_BUILD_TYPE Release)
 endif()
 
+option(SKID_COVERAGE "Count executed lines for gcov" OFF)
+
 configure_file(src/SkidLang/build.hpp.in generated/build.hpp @ONLY)
 
 file(GLOB_RECURSE skid_sources CONFIGURE_DEPENDS src/SkidLang/*.cpp)
@@ -31,6 +33,11 @@ if(MSVC)
 	target_compile_options(skid PRIVATE /W4 /utf-8)
 else()
 	target_compile_options(skid PRIVATE -Wall -Wextra)
+endif()
+
+if(SKID_COVERAGE)
+	target_compile_options(skid PRIVATE --coverage)
+	target_link_options(skid PRIVATE --coverage)
 endif()
 
 if(MINGW)

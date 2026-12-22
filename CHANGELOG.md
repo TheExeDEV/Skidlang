@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 
 - The MIT license.
+- Builds and tests on GitHub, rulesets, issue and pull request templates.
 
 ## [0.0.3] - 2026-12-22
 
