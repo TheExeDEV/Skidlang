@@ -17,6 +17,7 @@ namespace priv
 {
 constexpr std::int64_t pointer_size = 8;
 constexpr std::int64_t fat_size = 16;
+constexpr std::string_view raw_mark = "extern";
 
 const std::unordered_map<std::string_view, std::string_view> relevant_aliases = {
 	{"i64", "int"}, {"uint", "u64"}, {"byte", "u8"}, {"usize", "u64"}, {"isize", "int"}};
@@ -136,14 +137,14 @@ const typeinfo* emitter::get_reference(const typeinfo* element)
 }
 
 const typeinfo* emitter::get_function_type(
-	const std::vector<const typeinfo*>& parameters, const std::vector<enumitem_mode>& modes, const typeinfo* returns)
+	const std::vector<const typeinfo*>& parameters, const std::vector<enumitem_mode>& modes, const typeinfo* returns, bool is_raw)
 {
 	typeinfo type;
-	type.kind = enumitem_type::Function;
+	type.kind = is_raw ? enumitem_type::Function : enumitem_type::Closure;
 	type.arguments = parameters;
 	type.modes = modes;
 	type.returns = returns;
-	type.name = "fn(";
+	type.name = is_raw ? "extern fn(" : "fn(";
 
 	for (std::size_t index = 0; index < parameters.size(); ++index)
 	{
@@ -246,7 +247,7 @@ const typeinfo* emitter::get_type(const typesyntaxinfo& syntax, const environmen
 		const typeinfo* returns =
 			syntax.arguments.back() ? get_type(*syntax.arguments.back(), environment) : get_simple(enumitem_type::Void);
 
-		return get_function_type(parameters, syntax.modes, returns);
+		return get_function_type(parameters, syntax.modes, returns, syntax.name == priv::raw_mark);
 	}
 
 	const typeinfo* element = get_type(*syntax.arguments[0], environment);
@@ -632,7 +633,8 @@ std::int64_t emitter::get_size(const typeinfo* type)
 		return get_layout(type, type->declaration->span).size;
 	}
 
-	bool is_fat = type->kind == enumitem_type::Slice || type->kind == enumitem_type::String || type->kind == enumitem_type::Interface;
+	bool is_fat = type->kind == enumitem_type::Slice || type->kind == enumitem_type::String || type->kind == enumitem_type::Interface ||
+				  type->kind == enumitem_type::Closure;
 
 	return is_fat ? priv::fat_size : 1;
 }
@@ -664,7 +666,7 @@ bool emitter::is_memory(const typeinfo* type)
 
 bool emitter::is_droppable(const typeinfo* type)
 {
-	if (type->kind == enumitem_type::Class || type->kind == enumitem_type::Interface)
+	if (type->kind == enumitem_type::Class || type->kind == enumitem_type::Interface || type->kind == enumitem_type::Closure)
 	{
 		return true;
 	}
@@ -720,7 +722,8 @@ bool emitter::is_default_constructible(const typeinfo* type)
 		return false;
 	}
 
-	if (type->kind == enumitem_type::Interface || type->kind == enumitem_type::Reference || type->kind == enumitem_type::Function)
+	if (type->kind == enumitem_type::Interface || type->kind == enumitem_type::Reference || type->kind == enumitem_type::Function ||
+		type->kind == enumitem_type::Closure)
 	{
 		return false;
 	}
@@ -826,7 +829,7 @@ std::string emitter::get_llvm(const typeinfo* type)
 		return "{ ptr, i64 }";
 	}
 
-	if (type->kind == enumitem_type::Interface)
+	if (type->kind == enumitem_type::Interface || type->kind == enumitem_type::Closure)
 	{
 		return "{ ptr, ptr }";
 	}
@@ -918,7 +921,8 @@ bool emitter::set_bindings(const typesyntaxinfo& pattern, const typeinfo* type, 
 
 	if (pattern.kind == enumitem_typesyntax::Function)
 	{
-		if (type->kind != enumitem_type::Function || type->arguments.size() + 1 != pattern.arguments.size())
+		enumitem_type kind = pattern.name == priv::raw_mark ? enumitem_type::Function : enumitem_type::Closure;
+		if (type->kind != kind || type->arguments.size() + 1 != pattern.arguments.size())
 		{
 			return false;
 		}

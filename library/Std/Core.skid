@@ -1032,6 +1032,14 @@ extend<T> []T
 		sort_items(self, is_before, get_depth_limit(self.len))
 	}
 
+	fn each(action: fn(T))
+	{
+		for item in self
+		{
+			action(item)
+		}
+	}
+
 	fn map<U>(change: fn(T) -> U) -> List<U>
 	{
 		var output = List<U>.with_capacity(self.len)
@@ -1097,10 +1105,6 @@ extend<T> []T
 		output.add("]")
 		return output
 	}
-}
-
-extend []str
-{
 	fn join(separator: str) -> String
 	{
 		var output = String()
@@ -1553,7 +1557,7 @@ else
 		fn SetConsoleCP(page: u32) -> i32
 		fn ExitProcess(code: u32) -> never
 		fn ExitThread(code: u32) -> never
-		fn CreateThread(attributes: *void, stack: u64, start: fn(*void) -> u32, argument: *void, flags: u32, id: *u32) -> *void
+		fn CreateThread(attributes: *void, stack: u64, start: extern fn(*void) -> u32, argument: *void, flags: u32, id: *u32) -> *void
 		fn WaitForSingleObject(handle: *void, time: u32) -> u32
 		fn GetExitCodeThread(thread: *void, code: *u32) -> i32
 		fn CloseHandle(handle: *void) -> i32
@@ -1827,12 +1831,12 @@ else
 
 	private fn invoke_test(argument: *void) -> u32
 	{
-		let body = argument as fn()
+		let body = argument as extern fn()
 		body()
 		return 0
 	}
 
-	private fn run_test(name: str, body: fn())
+	private fn run_test(name: str, body: extern fn())
 	{
 		let before = get_live_blocks()
 		let thread = CreateThread(null, 0, invoke_test, body as *void, 0, null)

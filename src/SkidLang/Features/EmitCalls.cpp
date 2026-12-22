@@ -324,6 +324,9 @@ valueinfo emitter::add_argument(const expressioninfo& expression, const typeinfo
 			return add_failure(expression.span, "this parameter is not 'mut', remove 'mut' here");
 		}
 
+		is_lambda_borrowed =
+			expression.kind == enumitem_expression::Lambda && mode == enumitem_mode::Borrow && type->kind == enumitem_type::Closure;
+
 		return add_argument_value(add_expression(expression, type), type, mode, expression.span);
 	}
 
@@ -424,9 +427,8 @@ std::string emitter::get_receiver(const valueinfo& receiver, const typeinfo* sel
 	if (is_mutating && receiver.local >= 0 && frame.locals[static_cast<std::size_t>(receiver.local)].loop_count > 0)
 	{
 		const std::string& name = frame.locals[static_cast<std::size_t>(receiver.local)].name;
-		add_failure(
-			span, std::format(
-					  "a loop is going over '{}', so it cannot be changed here, collect the changes and apply them after the loop", name));
+		add_failure(span,
+			std::format("'{}' is being walked over, so it cannot be changed here, collect the changes and apply them after that", name));
 	}
 
 	if (is_mutating && value.is_place && !value.is_mutable)
@@ -491,6 +493,11 @@ std::string emitter::get_parameters(const signatureinfo& signature, bool is_name
 	{
 		parameters.push_back(std::format(
 			"ptr sret([{} x i8]) align {}{}", get_size(signature.returns), get_alignment(signature.returns), is_named ? " %result" : ""));
+	}
+
+	if (signature.has_environment)
+	{
+		parameters.push_back(is_named ? "ptr %environment" : "ptr");
 	}
 
 	if (signature.self)
@@ -707,10 +714,11 @@ valueinfo emitter::add_function_call(const functioninfo& function, environmentin
 
 				if (parts.size() + 1 == parameter.type->arguments.size())
 				{
-					hint = get_function_type(parts, parameter.type->modes, nullptr);
+					hint = get_function_type(parts, parameter.type->modes, nullptr, !parameter.type->name.empty());
 				}
 			}
 
+			is_lambda_borrowed = source.kind == enumitem_expression::Lambda && parameter.mode == enumitem_mode::Borrow && hint;
 			valueinfo value = add_expression(source, hint);
 			if (value.type->kind == enumitem_type::Error)
 			{
@@ -841,8 +849,27 @@ valueinfo emitter::add_method_call(const valueinfo& receiver, const methodinfo& 
 	std::string name =
 		std::format("{}.{}.{}/{}", method.environment.module->name, method.owner->name, function.name, function.parameters.size());
 
-	return set_root(
-		add_function_call(function, method.environment, method.owner, name, call, types, receiver, method.slot, expected), receiver);
+	bool is_guarded = receiver.local >= 0 && !is_view(frame.locals[static_cast<std::size_t>(receiver.local)].type) &&
+					  std::ranges::any_of(call.items,
+						  [](const expression_ptr& item)
+						  {
+							  return item->kind == enumitem_expression::Lambda;
+						  });
+	std::size_t guarded = static_cast<std::size_t>(receiver.local);
+	if (is_guarded)
+	{
+		++frame.locals[guarded].loop_count;
+	}
+
+	valueinfo receiving = receiver;
+	receiving.local = is_guarded ? -1 : receiver.local;
+	valueinfo value = add_function_call(function, method.environment, method.owner, name, call, types, receiving, method.slot, expected);
+	if (is_guarded)
+	{
+		--frame.locals[guarded].loop_count;
+	}
+
+	return set_root(value, receiver);
 }
 
 valueinfo emitter::add_pointer_call(const valueinfo& callee, const expressioninfo& call)
@@ -852,7 +879,8 @@ valueinfo emitter::add_pointer_call(const valueinfo& callee, const expressioninf
 		return callee;
 	}
 
-	if (callee.type->kind != enumitem_type::Function)
+	bool is_closure = callee.type->kind == enumitem_type::Closure;
+	if (!is_closure && callee.type->kind != enumitem_type::Function)
 	{
 		return add_failure(call.span, std::format("'{}' cannot be called", callee.type->name));
 	}
@@ -870,6 +898,11 @@ valueinfo emitter::add_pointer_call(const valueinfo& callee, const expressioninf
 	signature.modes = type.modes;
 	signature.returns = type.returns;
 	std::vector<std::string> arguments;
+	if (is_closure)
+	{
+		std::string pair = std::exchange(target, add_value(std::format("extractvalue {{ ptr, ptr }} {}, 0", target)));
+		arguments.push_back("ptr " + add_value(std::format("extractvalue {{ ptr, ptr }} {}, 1", pair)));
+	}
 
 	for (std::size_t index = 0; index < type.arguments.size(); ++index)
 	{
@@ -879,7 +912,7 @@ valueinfo emitter::add_pointer_call(const valueinfo& callee, const expressioninf
 			return value;
 		}
 
-		arguments.push_back(get_argument(value, type.arguments[index], type.modes[index], true));
+		arguments.push_back(get_argument(value, type.arguments[index], type.modes[index], !is_closure));
 	}
 
 	return add_raw_call(target, signature, std::move(arguments));
@@ -1171,7 +1204,9 @@ valueinfo emitter::add_member_call(const expressioninfo& expression, const typei
 			method = find_method(viewed, callee.text, &expression);
 			if (method)
 			{
+				int owner = receiver.local;
 				receiver = add_simple_method_call(receiver, *view, {}, expression.span);
+				receiver.local = owner;
 			}
 		}
 	}

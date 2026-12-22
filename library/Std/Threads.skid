@@ -2,7 +2,7 @@ private const WAIT_FOREVER: u32 = 0xFFFFFFFF
 
 private extern "kernel32.dll"
 {
-	fn CreateThread(attributes: *void, stack: u64, start: fn(*void) -> u32, argument: *void, flags: u32, id: *u32) -> *void
+	fn CreateThread(attributes: *void, stack: u64, start: extern fn(*void) -> u32, argument: *void, flags: u32, id: *u32) -> *void
 	fn WaitForSingleObject(handle: *void, time: u32) -> u32
 	fn CloseHandle(handle: *void) -> i32
 	fn AcquireSRWLockExclusive(lock: **void)
@@ -46,7 +46,17 @@ struct Thread
 		self.handle = null
 	}
 
-	static fn start<T>(own value: T, body: fn(own T)) -> Thread
+	static fn run(own body: fn()) -> Thread
+	{
+		let start = heap_allocate(size_of<fn()>()) as *fn()
+		write_to(start, body)
+		var thread = Thread()
+		thread.handle = CreateThread(null, 0, run_body, start, 0, null)
+		assert(thread.handle != null, "cannot start a thread")
+		return thread
+	}
+
+	static fn start<T>(own value: T, own body: fn(own T)) -> Thread
 	{
 		let start = heap_allocate(size_of<ThreadStart<T>>()) as *ThreadStart<T>
 		write_to(start, ThreadStart<T>(body: body, value: value))
@@ -57,10 +67,18 @@ struct Thread
 	}
 }
 
+private fn run_body(argument: *void) -> u32
+{
+	let body = read_from(argument as *fn())
+	heap_release(argument)
+	body()
+	return 0
+}
+
 private fn run_thread<T>(argument: *void) -> u32
 {
 	let start = argument as *ThreadStart<T>
-	let body = start.body
+	let body = read_from(&start.body)
 	let value = read_from(&start.value)
 	heap_release(argument)
 	body(value)
@@ -132,35 +150,28 @@ struct Counter
 	}
 }
 
-private struct ParallelWork
-{
-	next: *int
-	count: int
-	body: fn(int)
-}
-
-private fn run_worker(own work: ParallelWork)
-{
-	loop
-	{
-		let index = atomic_add(work.next, 1)
-		if index >= work.count
-		{
-			return
-		}
-
-		work.body(index)
-	}
-}
-
 fn get_processor_count() -> int => GetActiveProcessorCount(0xFFFF) as int
 
 fn run_parallel(count: int, body: fn(int))
 {
-	var next = 0
+	var position = 0
+	let next = &position
+	let action = &body
 	var threads = List<Thread>()
 	for index in 0..min(get_processor_count(), count)
 	{
-		threads.add(Thread.start(ParallelWork(&next, count, body), run_worker))
+		threads.add(Thread.run(fn()
+		{
+			loop
+			{
+				let step = atomic_add(next, 1)
+				if step >= count
+				{
+					return
+				}
+
+				(*action)(step)
+			}
+		}))
 	}
 }

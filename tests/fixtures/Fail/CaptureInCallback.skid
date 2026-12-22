@@ -1,0 +1,7 @@
+fn call(action: extern fn(int) -> int) -> int => action(1)
+
+fn main()
+{
+	let limit = 5
+	print(call(fn(x) => x + limit))
+}

@@ -1,0 +1,11 @@
+fn make() -> fn() -> int
+{
+	let text = String.from("abc")
+	let part: str = text
+	return fn() => part.len
+}
+
+fn main()
+{
+	print(make()())
+}

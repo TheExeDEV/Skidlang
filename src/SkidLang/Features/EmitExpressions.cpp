@@ -252,7 +252,7 @@ valueinfo emitter::add_name(const expressioninfo& expression, const typeinfo* ex
 
 		valueinfo value = make_place(local.type, local.address, local.is_mutable);
 		value.local = index;
-		value.root = is_view(local.type) ? local.root : local.is_borrowed ? -1 : index;
+		value.root = is_rooted(local.type) ? local.root : local.is_borrowed ? -1 : index;
 		if (is_view(local.type) && !check_root(local, expression.span))
 		{
 			return make_value(get_simple(enumitem_type::Error), "poison");
@@ -333,7 +333,11 @@ valueinfo emitter::add_name(const expressioninfo& expression, const typeinfo* ex
 	signatureinfo signature = get_signature(function, environment, nullptr);
 	std::string symbol = function.is_external ? add_external(function, signature) : add_instance(function, environment, nullptr, name);
 
-	return make_value(get_function_type(signature.types, signature.modes, signature.returns), symbol);
+	const typeinfo* target = is_core(expected, "Option") ? expected->arguments[0] : expected;
+	bool is_raw = target && target->kind == enumitem_type::Function;
+	const typeinfo* type = get_function_type(signature.types, signature.modes, signature.returns, is_raw);
+
+	return is_raw ? make_value(type, symbol) : make_closure(type, symbol);
 }
 
 valueinfo emitter::add_member(const expressioninfo& expression, const typeinfo* expected)
@@ -1271,63 +1275,6 @@ void emitter::add_bindings(const matcharminfo& arm, const valueinfo& subject)
 			}
 		}
 	}
-}
-
-valueinfo emitter::add_lambda(const expressioninfo& expression, const typeinfo* expected)
-{
-	const functioninfo& function = *expression.function;
-	bool is_known = expected && expected->kind == enumitem_type::Function && expected->arguments.size() == function.parameters.size();
-	instanceinfo instance;
-	instance.function = &function;
-	instance.environment = frame.environment;
-	instance.environment.owner = nullptr;
-
-	for (std::size_t index = 0; index < function.parameters.size(); ++index)
-	{
-		const parameterinfo& parameter = function.parameters[index];
-		if (!parameter.type && !is_known)
-		{
-			return add_failure(
-				parameter.span, std::format("the type of '{}' is not known here, write '{}: type'", parameter.name, parameter.name));
-		}
-
-		instance.signature.types.push_back(parameter.type ? get_type(*parameter.type, frame.environment) : expected->arguments[index]);
-		bool is_inherited = is_known && parameter.mode == enumitem_mode::Borrow;
-		instance.signature.modes.push_back(is_inherited ? expected->modes[index] : parameter.mode);
-		if (instance.signature.types.back()->kind == enumitem_type::Error)
-		{
-			return make_value(instance.signature.types.back(), "poison");
-		}
-	}
-
-	const typeinfo* returns = function.returns ? get_type(*function.returns, frame.environment) : is_known ? expected->returns : nullptr;
-	const statementinfo* arrow = function.body->statements.size() == 1 && function.body->statements[0]->is_mutable &&
-										 function.body->statements[0]->kind == enumitem_statement::Return
-									 ? function.body->statements[0].get()
-									 : nullptr;
-	if (!returns && arrow)
-	{
-		frameinfo outer = frame;
-		std::size_t scope = add_scope();
-		frame.hidden_scopes = scope;
-
-		for (std::size_t index = 0; index < function.parameters.size(); ++index)
-		{
-			add_local(function.parameters[index].name, instance.signature.types[index], "null", true, true);
-		}
-
-		returns = add_expression(*arrow->items[0]).type;
-		frame = std::move(outer);
-	}
-
-	instance.signature.returns = returns ? returns : get_simple(enumitem_type::Void);
-	instance.symbol = std::format("@\"{}.lambda.{}\"", frame.environment.module->name, lambda_counter++);
-	const typeinfo* type = get_function_type(instance.signature.types, instance.signature.modes, instance.signature.returns);
-	std::string symbol = instance.symbol;
-	pending.push_back(symbol);
-	instances.emplace(symbol, std::move(instance));
-
-	return make_value(type, symbol);
 }
 
 const typeinfo* emitter::get_expression_type(const expressioninfo& expression)

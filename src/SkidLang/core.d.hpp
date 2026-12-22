@@ -153,6 +153,7 @@ enum class enumitem_type
 	Array,
 	String,
 	Function,
+	Closure,
 	Struct,
 	Class,
 	Interface,
@@ -444,6 +445,17 @@ struct signatureinfo
 	bool is_self_mutable = false;
 	bool is_variadic = false;
 	bool is_external = false;
+	bool has_environment = false;
+};
+
+struct captureinfo
+{
+	std::string name;
+	const typeinfo* type = nullptr;
+	std::int64_t offset = 0;
+	int loop_count = 0;
+	bool is_mutable = false;
+	bool is_kept = false;
 };
 
 struct instanceinfo
@@ -453,6 +465,7 @@ struct instanceinfo
 	environmentinfo environment;
 	signatureinfo signature;
 	std::string symbol;
+	std::vector<captureinfo> captures;
 };
 
 struct valueinfo
@@ -479,6 +492,7 @@ struct localinfo
 	int root = -1;
 	int loop_count = 0;
 	std::size_t depth = 0;
+	bool is_captured = false;
 };
 
 struct flowinfo
@@ -834,6 +848,7 @@ private:
 	std::vector<const declarationinfo*> dynamic_globals;
 	frameinfo frame;
 	int lambda_counter = 0;
+	bool is_lambda_borrowed = false;
 
 	valueinfo add_failure(const spaninfo& span, const std::string& message);
 
@@ -847,7 +862,7 @@ private:
 	const typeinfo* get_array(const typeinfo* element, std::int64_t length);
 	const typeinfo* get_reference(const typeinfo* element);
 	const typeinfo* get_function_type(
-		const std::vector<const typeinfo*>& types, const std::vector<enumitem_mode>& modes, const typeinfo* returns);
+		const std::vector<const typeinfo*>& types, const std::vector<enumitem_mode>& modes, const typeinfo* returns, bool is_raw);
 	const typeinfo* get_nominal(const declarationinfo& declaration, const std::vector<const typeinfo*>& arguments);
 	const typeinfo* get_option(const typeinfo* element);
 	const typeinfo* get_core_type(const std::string& name);
@@ -1034,6 +1049,15 @@ private:
 		const std::string& next, std::set<std::string>& covered);
 	void add_bindings(const matcharminfo& arm, const valueinfo& subject);
 	valueinfo add_lambda(const expressioninfo& expression, const typeinfo* expected);
+	valueinfo add_capture(const std::string& name, const spaninfo& span);
+	std::string add_borrowed_environment(const std::vector<valueinfo>& values);
+	std::string add_kept_environment(const std::vector<valueinfo>& values, std::vector<captureinfo>& captures);
+	void add_environment_drop(const std::string& symbol, const std::vector<captureinfo>& captures);
+	void add_captured_locals(const std::vector<captureinfo>& captures);
+	valueinfo make_closure(const typeinfo* type, const std::string& symbol);
+	void add_closure_thunk(const std::string& symbol, const std::string& callee, signatureinfo signature);
+	void add_closure_drop();
+	bool is_rooted(const typeinfo* type) const;
 	valueinfo add_propagate(const expressioninfo& expression, const typeinfo* expected);
 
 	valueinfo add_call(const expressioninfo& expression, const typeinfo* expected);
@@ -1113,6 +1137,7 @@ result<processinfo> invoke_captured(const std::vector<std::string>& arguments);
 result<int> invoke_attached(const std::string& path, const std::vector<std::string>& arguments);
 result<processinfo> invoke_process(const std::vector<std::string>& arguments, bool is_captured);
 std::vector<std::string> get_directories();
+std::filesystem::path get_program_directory();
 std::string get_program_name(const std::string& name);
 std::vector<std::string> get_launch_line(const std::string& path);
 std::vector<std::string> read_console(int count, char** values);
@@ -1128,6 +1153,11 @@ std::string to_utf8(std::uint32_t code);
 std::string to_hexadecimal(std::uint64_t value);
 std::uint64_t get_hash(std::string_view text, std::uint64_t seed);
 bool is_identifier(std::string_view text);
+}
+
+namespace captures
+{
+std::vector<std::string> find_names(const functioninfo& function);
 }
 
 namespace embedded

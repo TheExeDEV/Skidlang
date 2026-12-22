@@ -26,6 +26,7 @@ TEMPLATE_SUFFIXES = {"Program": ".exe", "Library": ".dll", "Driver": ".sys", "We
 
 
 def run_process(arguments, directory=None):
+	arguments = get_launch_line(arguments[0]) + list(arguments[1:])
 	process = subprocess.run([str(argument) for argument in arguments], capture_output=True, timeout=PROCESS_TIMEOUT, cwd=directory, env=get_environment())
 	text = (process.stdout + process.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
 	return process.returncode, text
@@ -36,7 +37,9 @@ def get_environment():
 
 
 def get_launch_line(path):
-	return [path] if IS_WINDOWS else ["wine", path]
+	is_foreign = not IS_WINDOWS and pathlib.Path(path).suffix == ".exe"
+
+	return ["wine", path] if is_foreign else [path]
 
 
 def check_equal(expected, found):
@@ -70,7 +73,7 @@ def test_program(skid, source, directory, profile):
 	flags = ["--release"] if profile == "release" else []
 	code, text = run_process([skid, "build", target, *flags])
 	check_equal((0, ""), (code, text if code else ""))
-	code, text = run_process(get_launch_line(directory / "build" / profile / f"{source.stem}.exe"), directory)
+	code, text = run_process([directory / "build" / profile / f"{source.stem}.exe"], directory)
 	expected = source.with_suffix(f".{profile}.txt")
 	expected = expected if expected.exists() else source.with_suffix(".txt")
 	check_equal(expected.read_text("utf-8").strip(), text.strip())
@@ -102,7 +105,7 @@ def test_library(skid, directory):
 	code, text = run_process([skid, "build", source])
 	check_equal((0, ""), (code, text if code else ""))
 	shutil.copy(directory / "build" / "debug" / "Caller.exe", directory)
-	code, text = run_process(get_launch_line(directory / "Caller.exe"), directory)
+	code, text = run_process([directory / "Caller.exe"], directory)
 	check_equal((0, "42"), (code, text.strip()))
 
 

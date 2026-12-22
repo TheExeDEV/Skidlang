@@ -29,6 +29,11 @@ bool emitter::is_view(const typeinfo* type) const
 	return priv::relevant_views.contains(type->kind);
 }
 
+bool emitter::is_rooted(const typeinfo* type) const
+{
+	return type->kind == enumitem_type::Closure || is_view(type);
+}
+
 valueinfo emitter::set_root(valueinfo value, const valueinfo& source)
 {
 	bool is_source = is_view(source.type) || source.type->kind == enumitem_type::Array || is_droppable(source.type);
@@ -42,7 +47,7 @@ valueinfo emitter::set_root(valueinfo value, const valueinfo& source)
 
 bool emitter::check_view(const valueinfo& value, std::size_t depth, const spaninfo& span)
 {
-	if (value.root < 0 || !is_view(value.type))
+	if (value.root < 0 || !is_rooted(value.type))
 	{
 		return true;
 	}

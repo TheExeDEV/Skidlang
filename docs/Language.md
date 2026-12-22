@@ -371,6 +371,51 @@ fn main()
 }
 ```
 
+### Lambdas that use outer variables
+
+A lambda passed as an ordinary argument works with the outer variables themselves and can change them. It needs no memory of its own.
+
+A lambda that is kept, in a variable, a field, a list or as a returned value, holds its own copy. Plain values are copied, owning values such as `String` move into the lambda. The copies are released together with it.
+
+```skid
+fn make_counter(step: int) -> fn(int) -> int => fn(value) => value + step
+
+class Button
+{
+	private action: fn()
+
+	init(own action: fn())
+	{
+		self.action = action
+	}
+
+	fn click()
+	{
+		self.action()
+	}
+}
+
+fn main()
+{
+	var total = 0
+	let limit = 2
+	List.from([1, 2, 3, 4]).each(fn(x)
+	{
+		if x > limit
+		{
+			total += x
+		}
+	})
+	print(total)
+	print(make_counter(10)(5))
+	let text = String.from("clicked")
+	let button = new Button(fn() { print(text) })
+	button.click()
+}
+```
+
+`fn(int) -> int` is a function value of SkidLang. `extern fn(int) -> int` is a plain C function pointer for WinAPI callbacks. A lambda that becomes a C function pointer cannot use local variables. A kept lambda that uses `self` of a class does not own the object, so the object must outlive it.
+
 ## Pointers and WinAPI
 
 ```skid

@@ -41,8 +41,8 @@ result<toolchaininfo> find_toolchain()
 	if (!compiler || !linker)
 	{
 		return result<toolchaininfo>::make_failure(
-			std::format("{} needs LLVM: {} was not found. Install it with 'winget install LLVM.LLVM' and open a new terminal", PROJECT_NAME,
-				compiler ? "lld-link" : "clang"));
+			std::format("{} was not found. Copy the '{}' directory of the release next to {} or install LLVM: winget install LLVM.LLVM",
+				compiler ? "lld-link" : "clang", PROJECT_TOOLCHAIN_DIRECTORY, PROJECT_EXECUTABLE));
 	}
 
 	return result<toolchaininfo>::make_success({*compiler, *linker});

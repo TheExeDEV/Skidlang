@@ -1,0 +1,131 @@
+import Std.Threads
+import Std.Collections
+
+type Callback = extern fn(i32) -> i32
+
+class Button
+{
+	private title: String
+	private action: fn(str) -> int
+	private clicks: int
+
+	init(title: str, own action: fn(str) -> int)
+	{
+		self.title = String.from(title)
+		self.action = action
+	}
+
+	drop
+	{
+		print("button {self.title} is released")
+	}
+
+	fn click() -> int
+	{
+		self.clicks += 1
+		return self.action(self.title)
+	}
+
+	fn count_long(words: []str) -> int
+	{
+		var count = 0
+		words.each(fn(word)
+		{
+			if word.len > self.title.len
+			{
+				count += 1
+				self.clicks += 1
+			}
+		})
+		return count * 100 + self.clicks
+	}
+
+	fn get_reader() -> fn() -> int => fn() => self.clicks
+}
+
+struct Named
+{
+	name: String
+	size: int
+}
+
+fn make_adder(amount: int) -> fn(int) -> int => fn(x) => x + amount
+
+fn make_greeting(own name: String) -> fn() -> String => fn() => "hello, {name}"
+
+fn twice(action: fn(int) -> int, value: int) -> int => action(action(value))
+
+fn double(value: int) -> int => value * 2
+
+fn triple(value: i32) -> i32 => value * 3
+
+fn call_raw(callback: Callback, value: i32) -> i32 => callback(value)
+
+fn main()
+{
+	let limit = 2
+	let items = List.from([1, 2, 3, 4])
+	print(items.filter(fn(x) => x > limit))
+	var total = 0
+	items.each(fn(x) { total += x })
+	print(total)
+	let add = make_adder(10)
+	print("{add(1)} {twice(add, 1)} {twice(double, 5)} {twice(make_adder(3), 0)}")
+	let greet = make_greeting(String.from("world"))
+	print(greet())
+	print(greet())
+	let offset = 5
+	let nested = fn(x: int) -> int
+	{
+		let inner = fn(y: int) => y * offset + x
+		return inner(x) + twice(fn(z) => z + x + offset, 0)
+	}
+
+	print(nested(3))
+	var actions = List<fn() -> String>()
+	for index in 0..3
+	{
+		let label = "action {index}"
+		actions.add(fn() => label.clone())
+	}
+
+	for action in actions
+	{
+		print(action())
+	}
+
+	let button = new Button("ok", fn(title) => title.len + total)
+	print(button.click() + button.click())
+	print(button.count_long(["a", "abc", "abcd"]))
+	let reader = button.get_reader()
+	print(reader())
+	var words = List<Named>()
+	words.add(Named(String.from("pear"), 3))
+	words.add(Named(String.from("fig"), 1))
+	let order = 1
+	words.sort_by(fn(a, b) => a.size * order < b.size * order)
+	print(words.map(fn(word) => word.name.clone()).join(","))
+	print(call_raw(triple, 7))
+	print(call_raw(fn(x) => x + 1, 7))
+	let maybe: Callback? = triple
+	print(maybe.unwrap()(2))
+	var heap = Heap<int>(fn(a, b) => a * order > b * order)
+	for item in items
+	{
+		heap.add(item)
+	}
+
+	print(heap.take())
+	var sum: Counter
+	let pointer = &sum
+	let text = String.from("threaded")
+	{
+		let thread = Thread.run(fn() { pointer.add(text.len) })
+	}
+
+	run_parallel(100, fn(index) { sum.add(index * order) })
+	print(sum.get())
+	var handler = make_adder(1)
+	handler = fn(x) => x * limit
+	print(handler(21))
+}

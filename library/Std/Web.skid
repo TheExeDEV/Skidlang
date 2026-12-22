@@ -10,7 +10,7 @@ private const SHELL_ERRORS: u64 = 32
 
 private extern "kernel32.dll"
 {
-	fn TrySubmitThreadpoolCallback(callback: fn(*void, *void), context: *void, environment: *void) -> i32
+	fn TrySubmitThreadpoolCallback(callback: extern fn(*void, *void), context: *void, environment: *void) -> i32
 }
 
 private extern "shell32.dll"
@@ -118,7 +118,7 @@ struct Server
 		self.is_public = is_public
 	}
 
-	mut fn add_route(method: str, path: str, handler: RouteHandler)
+	mut fn add_route(method: str, path: str, own handler: RouteHandler)
 	{
 		self.routes.add(Route(method: String.from(method), path: String.from(path), handler: handler))
 	}
@@ -138,8 +138,7 @@ struct Server
 			is_known = true
 			if route.method == request.method || (route.method == "GET" && request.method == "HEAD")
 			{
-				let handler = route.handler
-				handler(request, mut response)
+				route.handler(request, mut response)
 				return response
 			}
 		}

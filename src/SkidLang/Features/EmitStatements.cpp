@@ -81,7 +81,7 @@ void emitter::add_variable(const statementinfo& statement)
 
 	rem_scope();
 	int local = add_local(statement.text, type, address, statement.is_mutable, false);
-	if (is_view(type))
+	if (is_rooted(type))
 	{
 		frame.locals[static_cast<std::size_t>(local)].root = root;
 	}
@@ -153,7 +153,9 @@ void emitter::add_assignment(const statementinfo& statement)
 	else if (!place.is_mutable)
 	{
 		add_failure(target.span, target.kind == enumitem_expression::Name
-									 ? std::format("'{}' cannot change, declare it with 'var'", target.text)
+									 ? local >= 0 && frame.locals[static_cast<std::size_t>(local)].is_captured
+										   ? std::format("'{}' is a copy that this lambda keeps, it cannot change here", target.text)
+										   : std::format("'{}' cannot change, declare it with 'var'", target.text)
 									 : "this value cannot change, it belongs to a 'let' variable or a borrowed parameter");
 	}
 
@@ -203,7 +205,7 @@ void emitter::add_assignment(const statementinfo& statement)
 		}
 
 		check_view(value, local >= 0 ? frame.locals[static_cast<std::size_t>(local)].depth : frame.scopes.size() - 1, statement.span);
-		if (local >= 0 && is_view(place.type))
+		if (local >= 0 && is_rooted(place.type))
 		{
 			frame.locals[static_cast<std::size_t>(local)].root = value.root;
 		}

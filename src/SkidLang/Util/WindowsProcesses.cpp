@@ -18,6 +18,7 @@ namespace
 namespace priv
 {
 constexpr std::size_t buffer_size = 4096;
+constexpr std::size_t path_size = 32768;
 
 std::string get_quoted(const std::string& argument);
 }
@@ -110,6 +111,14 @@ std::vector<std::string> get_directories()
 	directories.push_back("C:\\Program Files\\LLVM\\bin");
 
 	return directories;
+}
+
+std::filesystem::path get_program_directory()
+{
+	std::vector<wchar_t> buffer(priv::path_size);
+	DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+
+	return std::filesystem::path(std::wstring_view(buffer.data(), length)).parent_path();
 }
 
 std::string get_program_name(const std::string& name)

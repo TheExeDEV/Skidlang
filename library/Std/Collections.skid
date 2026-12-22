@@ -103,7 +103,7 @@ struct Heap<T>
 	private items: List<T>
 	private is_before: fn(T, T) -> bool
 
-	init(is_before: fn(T, T) -> bool)
+	init(own is_before: fn(T, T) -> bool)
 	{
 		self.is_before = is_before
 	}

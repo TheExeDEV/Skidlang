@@ -1,1 +1,1 @@
-a loop is going over 'items'
+being walked over

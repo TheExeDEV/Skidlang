@@ -100,7 +100,7 @@ struct WNDCLASSEXW
 {
 	size: u32 = 80
 	style: u32
-	procedure: fn(Window, u32, u64, i64) -> i64
+	procedure: extern fn(Window, u32, u64, i64) -> i64
 	class_extra: i32
 	window_extra: i32
 	instance: Handle

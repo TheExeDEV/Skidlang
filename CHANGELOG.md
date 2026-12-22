@@ -4,6 +4,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.2] - 2026-12-22
+
+### Added
+
+- Lambdas use variables of the outer function.
+- `Thread.run`, `each` for lists and `join` for lists of `String`.
+- The release contains the compiler and the linker of LLVM, so nothing else has to be installed.
+
+### Changed
+
+- C function pointers are written as `extern fn(...)`. `fn(...)` is a function value that can hold variables.
+- A list cannot be changed by a lambda that walks over it.
+
+### Fixed
+
+- Release builds with LLVM 23 did not link programs that read UTF-16 text.
+
 ## [0.0.1] - 2026-12-21
 
 ### Added

@@ -97,6 +97,13 @@ std::vector<std::string> get_directories()
 	return directories;
 }
 
+std::filesystem::path get_program_directory()
+{
+	std::error_code error;
+
+	return std::filesystem::read_symlink("/proc/self/exe", error).parent_path();
+}
+
 std::string get_program_name(const std::string& name)
 {
 	return name;

@@ -62,7 +62,14 @@ fn add_part(index: int)
 fn main()
 {
 	run_parallel(100, add_part)
+	let bonus = 5
+	run_parallel(10, fn(index) { total.add(bonus) })
 	print(total.get())
+	let name = String.from("worker")
+	{
+		let worker = Thread.run(fn() { print("hello from {name}") })
+	}
+
 	let names = Shared(Mutex<List<String>>.create(List<String>()))
 	{
 		let thread = Thread.start(names.share(), fn(own target: Shared<Mutex<List<String>>>)

@@ -26,9 +26,11 @@ constexpr std::string_view attributes = "attributes #0 = { nounwind uwtable }\na
 constexpr std::int64_t pointer_size = 8;
 constexpr std::int64_t first_slot = 2;
 
-const std::set<std::string_view> relevant_memory_symbols = {"memcpy", "memmove", "memset", "memcmp", "__chkstk"};
+const std::set<std::string_view> relevant_memory_symbols = {
+	"memcpy", "memmove", "memset", "memcmp", "memchr", "strlen", "wcslen", "__chkstk"};
 const std::set<std::string_view> relevant_math_symbols = {"fmod", "fmodf", "floor", "floorf", "ceil", "ceilf", "trunc", "truncf", "round",
-	"roundf", "sin", "sinf", "cos", "cosf", "tan", "tanf", "exp", "expf", "log", "logf", "pow", "powf", "fma", "fmaf"};
+	"roundf", "sin", "sinf", "cos", "cosf", "tan", "tanf", "exp", "expf", "log", "logf", "pow", "powf", "fma", "fmaf", "exp2", "exp2f",
+	"ldexp", "ldexpf", "sqrt", "sqrtf"};
 }
 }
 
@@ -265,6 +267,16 @@ std::string emitter::add_external(const functioninfo& function, const signaturei
 
 	bool is_driver = space.get_options().output == enumitem_output::Driver;
 	bool is_kernel = function.library.ends_with(".sys") || priv::relevant_kernel_libraries.contains(function.library);
+	bool has_closure = std::ranges::any_of(signature.types,
+		[](const typeinfo* type)
+		{
+			return type->kind == enumitem_type::Closure;
+		});
+	if (has_closure)
+	{
+		add_failure(function.span, std::format("'{}' is a C function, write its callback as 'extern fn(...)'", function.name));
+	}
+
 	if (!function.library.empty() && is_driver != is_kernel)
 	{
 		std::string_view place = is_driver ? "a driver cannot call it" : "only a driver can call it, build with type 'driver'";
@@ -323,6 +335,7 @@ void emitter::add_function(const instanceinfo& source)
 		frame.return_slot = is_indirect_return(frame.returns) ? "%result" : add_slot(frame.returns);
 	}
 
+	add_captured_locals(instance.captures);
 	add_parameters(instance);
 	if (frame.is_constructor)
 	{
@@ -546,6 +559,10 @@ void emitter::add_drop_function(const typeinfo* type)
 				add_drop(fields[index - 1].type, add_offset("%place", fields[index - 1].offset));
 			}
 		}
+	}
+	else if (type->kind == enumitem_type::Closure)
+	{
+		add_closure_drop();
 	}
 	else if (type->kind == enumitem_type::Array)
 	{
@@ -1020,7 +1037,7 @@ void emitter::add_test_entry()
 				std::format("{}.{}", module->name, declaration->function->name));
 			valueinfo name = make_value(get_simple(enumitem_type::String),
 				std::format("{{ ptr {}, i64 {} }}", add_text(declaration->name), declaration->name.size()));
-			add_core_call("run_test", {name, make_value(get_function_type({}, {}, void_type), symbol)}, declaration->span);
+			add_core_call("run_test", {name, make_value(get_function_type({}, {}, void_type, true), symbol)}, declaration->span);
 		}
 	}
 

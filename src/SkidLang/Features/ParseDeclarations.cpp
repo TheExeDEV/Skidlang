@@ -810,9 +810,16 @@ typesyntax_ptr parser::read_type_base()
 		return type;
 	}
 
+	bool is_raw = is_at("extern") && is_at("fn", 1);
+	if (is_raw)
+	{
+		move_next();
+	}
+
 	if (read_optional("fn"))
 	{
 		typesyntax_ptr type = make_type(enumitem_typesyntax::Function, span);
+		type->name = is_raw ? "extern" : "";
 		read_expected("(");
 
 		while (!is_at(")") && !is_finished())

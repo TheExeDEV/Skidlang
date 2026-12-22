@@ -1,0 +1,9 @@
+extern "user32.dll"
+{
+	fn EnumWindows(callback: fn(*void, i64) -> i32, value: i64) -> i32
+}
+
+fn main()
+{
+	EnumWindows(fn(window, value) => 1, 0)
+}

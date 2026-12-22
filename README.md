@@ -34,11 +34,10 @@ fn main()
 
 ## Install
 
-1. Install LLVM: `winget install LLVM.LLVM`
-2. Put `skid.exe` in a directory from `PATH`.
-3. Open a new terminal and run `skid doctor`.
+1. Unpack the release and add its directory to `PATH`. It contains `skid.exe` and the `toolchain` directory with the compiler and the linker of LLVM.
+2. Open a new terminal and run `skid doctor`.
 
-Visual Studio, the Windows SDK and the WDK are not needed.
+Visual Studio, the Windows SDK and the WDK are not needed. If you build `skid` from source, copy `clang.exe` and `lld-link.exe` to `toolchain` next to it, or install LLVM 21 or newer.
 
 ## Start
 
@@ -56,7 +55,7 @@ skid run
 | `skid test [path]` | run the `test` blocks |
 | `skid check [path]` | look for errors without building |
 | `skid clean [path]` | delete build files |
-| `skid doctor` | check that LLVM is installed |
+| `skid doctor` | show the compiler and the linker in use |
 
 ## Documentation
 
@@ -99,7 +98,6 @@ tests/             test runner and fixtures
 ## Limits of version 0.1
 
 - Only 64-bit Windows is supported as a target.
-- Lambdas cannot use local variables of the outer function.
 - Raw pointers are not checked, as in C++.
 - Debuggers do not see source lines yet.
 - Dependencies are local directories. There is no package registry.

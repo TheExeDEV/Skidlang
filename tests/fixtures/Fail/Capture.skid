@@ -1,6 +1,0 @@
-fn main()
-{
-	let limit = 5
-	let items = [1, 9]
-	print(List.from(items).filter(fn(x) => x > limit))
-}

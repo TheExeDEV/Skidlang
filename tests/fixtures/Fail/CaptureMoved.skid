@@ -1,0 +1,7 @@
+fn main()
+{
+	let text = String.from("abc")
+	let show = fn() { print(text) }
+	show()
+	print(text)
+}

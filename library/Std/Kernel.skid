@@ -1,5 +1,5 @@
 type Status = i32
-type DispatchHandler = fn(*DeviceObject, *Irp) -> Status
+type DispatchHandler = extern fn(*DeviceObject, *Irp) -> Status
 
 const STATUS_SUCCESS: Status = 0
 const STATUS_UNSUCCESSFUL: Status = -1073741823
@@ -51,7 +51,7 @@ struct DriverObject
 	fast_io: *void
 	initialize: *void
 	start_io: *void
-	unload: fn(*DriverObject)
+	unload: extern fn(*DriverObject)
 	handlers: [28]DispatchHandler
 }
 
@@ -148,7 +148,7 @@ extern "ntoskrnl.exe"
 	fn PsGetCurrentProcessId() -> *void
 	fn PsGetCurrentThreadId() -> *void
 	fn PsLookupProcessByProcessId(id: *void, process: **void) -> Status
-	fn PsCreateSystemThread(thread: **void, access: u32, attributes: *void, process: *void, client: *void, start: fn(*void), context: *void) -> Status
+	fn PsCreateSystemThread(thread: **void, access: u32, attributes: *void, process: *void, client: *void, start: extern fn(*void), context: *void) -> Status
 	fn PsTerminateSystemThread(status: Status) -> Status
 	fn PsSetCreateProcessNotifyRoutineEx(callback: *void, is_removed: u8) -> Status
 	fn ObfDereferenceObject(object: *void) -> i64

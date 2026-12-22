@@ -1,0 +1,20 @@
+[3, 4]
+10
+11 21 20 6
+hello, world
+hello, world
+34
+action 0
+action 1
+action 2
+24
+204
+4
+fig,pear
+21
+8
+6
+4
+4958
+42
+button ok is released

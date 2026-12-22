@@ -10,6 +10,14 @@
 namespace skidlang
 {
 
+namespace
+{
+namespace priv
+{
+constexpr std::string_view empty_environment = ", ptr null }";
+}
+}
+
 valueinfo emitter::add_failure(const spaninfo& span, const std::string& message)
 {
 	output.add_error(span, message);
@@ -366,6 +374,15 @@ valueinfo emitter::get_borrowed(const valueinfo& value)
 	if (!value.is_owned)
 	{
 		return value;
+	}
+
+	bool is_empty_closure = value.type->kind == enumitem_type::Closure && !value.is_place && value.text.ends_with(priv::empty_environment);
+	if (is_empty_closure)
+	{
+		valueinfo borrowed = value;
+		borrowed.is_owned = false;
+
+		return borrowed;
 	}
 
 	std::string address = value.text;

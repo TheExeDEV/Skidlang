@@ -24,6 +24,7 @@ result<int> invoke_attached(const std::string& path, const std::vector<std::stri
 std::optional<std::string> find_program(const std::vector<std::string>& names)
 {
 	std::vector<std::string> directories = get_directories();
+	directories.insert(directories.begin(), (get_program_directory() / PROJECT_TOOLCHAIN_DIRECTORY).string());
 	std::error_code error;
 
 	for (const std::string& name : names)
