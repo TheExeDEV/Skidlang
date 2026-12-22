@@ -4,6 +4,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.0.4] - 2026-12-22
+
 ### Added
 
 - The MIT license.
@@ -22,6 +24,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - `skid test` could stop with "cannot find module" and a cut name.
 - `unwrap` works for `Result<void, Error>`.
+- Lists of `String` can be sorted.
+- `list_directory` cut the first characters of every name.
+- Values that were already made leaked when a later argument, field or element left the function with `?`.
 - The compiler read outside an array after an `if` with variables of its own.
 
 ## [0.0.3] - 2026-12-22
