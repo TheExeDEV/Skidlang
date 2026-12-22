@@ -1,0 +1,10 @@
+fn get_text() -> str
+{
+	let text = String.from("abc")
+	return text
+}
+
+fn main()
+{
+	print(get_text())
+}

@@ -1,0 +1,120 @@
+import Std.Win32
+
+struct Pages
+{
+	private address: *void
+	private size: int
+
+	init(size: int, protect: u32 = PAGE_READWRITE)
+	{
+		self.address = VirtualAlloc(null, size as u64, MEM_COMMIT | MEM_RESERVE, protect)
+		self.size = size
+		assert(self.address != null, "cannot reserve memory pages")
+	}
+
+	drop
+	{
+		if self.address != null
+		{
+			VirtualFree(self.address, 0, MEM_RELEASE)
+		}
+	}
+
+	fn get_address() -> *void => self.address
+	fn get_bytes() -> []u8 => (self.address as *u8)[0..self.size]
+
+	fn set_protection(protect: u32) -> bool
+	{
+		var previous: u32 = 0
+		return VirtualProtect(self.address, self.size as u64, protect, &previous) != 0
+	}
+}
+
+struct Arena
+{
+	private blocks: List<List<u8>>
+	private position: int
+	private block_size: int = 65536
+
+	mut fn allocate<T>(count: int = 1) -> *T
+	{
+		let size = count * size_of<T>()
+		let start = (self.position + 15) & -16
+		if self.blocks.len == 0 || start + size > self.blocks[self.blocks.len - 1].capacity
+		{
+			self.blocks.add(List<u8>.with_capacity(max(size, self.block_size)))
+			self.position = size
+			return self.blocks[self.blocks.len - 1].data as *T
+		}
+
+		self.position = start + size
+		return (self.blocks[self.blocks.len - 1].data + start) as *T
+	}
+
+	mut fn clear()
+	{
+		self.blocks.clear()
+		self.position = 0
+	}
+}
+
+struct ProcessMemory
+{
+	private process: Handle
+
+	drop
+	{
+		if self.process != null
+		{
+			CloseHandle(self.process)
+		}
+	}
+
+	static fn open(process_id: int, can_write: bool = false) -> ProcessMemory?
+	{
+		let access = PROCESS_VM_READ | PROCESS_QUERY_INFORMATION
+		let extra = if can_write { PROCESS_VM_WRITE | PROCESS_VM_OPERATION } else { 0 as u32 }
+		let process = OpenProcess(access | extra, 0, process_id as u32)
+		if process == null
+		{
+			return null
+		}
+
+		return Some(ProcessMemory(process: process))
+	}
+
+	fn read<T>(address: u64) -> T?
+	{
+		var value = zeroed<T>()
+		if ReadProcessMemory(self.process, address as *void, &value, size_of<T>() as u64, null) == 0
+		{
+			return null
+		}
+
+		return Some(value)
+	}
+
+	fn read_bytes(address: u64, buffer: []u8) -> bool => ReadProcessMemory(self.process, address as *void, buffer.data, buffer.len as u64, null) != 0
+	fn write<T>(address: u64, value: T) -> bool => WriteProcessMemory(self.process, address as *void, &value, size_of<T>() as u64, null) != 0
+}
+
+fn get_module_address(name: str) -> u64 => GetModuleHandleW(name.to_wide().data) as u64
+
+fn find_pattern(data: []u8, pattern: []int) -> int
+{
+	for start in 0..=data.len - pattern.len
+	{
+		var matched = 0
+		while matched < pattern.len && (pattern[matched] < 0 || pattern[matched] == data[start + matched] as int)
+		{
+			matched += 1
+		}
+
+		if matched == pattern.len
+		{
+			return start
+		}
+	}
+
+	return -1
+}

@@ -1,0 +1,85 @@
+const PI: f64 = 3.14159265358979323846
+const TAU: f64 = 6.28318530717958647692
+const E: f64 = 2.71828182845904523536
+
+private extern "ucrtbase.dll"
+{
+	fn tan(value: f64) -> f64
+	fn asin(value: f64) -> f64
+	fn acos(value: f64) -> f64
+	fn atan(value: f64) -> f64
+	fn atan2(y: f64, x: f64) -> f64
+	fn cbrt(value: f64) -> f64
+	fn log2(value: f64) -> f64
+	fn log10(value: f64) -> f64
+}
+
+fn get_tangent(value: f64) -> f64 => tan(value)
+fn get_arc_sine(value: f64) -> f64 => asin(value)
+fn get_arc_cosine(value: f64) -> f64 => acos(value)
+fn get_arc_tangent(value: f64) -> f64 => atan(value)
+fn get_angle(y: f64, x: f64) -> f64 => atan2(y, x)
+fn get_cube_root(value: f64) -> f64 => cbrt(value)
+fn get_log2(value: f64) -> f64 => log2(value)
+fn get_log10(value: f64) -> f64 => log10(value)
+fn get_length(x: f64, y: f64) -> f64 => sqrt(x * x + y * y)
+fn to_radians(degrees: f64) -> f64 => degrees * PI / 180.0
+fn to_degrees(radians: f64) -> f64 => radians * 180.0 / PI
+fn mix(start: f64, end: f64, amount: f64) -> f64 => start + (end - start) * amount
+
+fn get_common_divisor(first: int, second: int) -> int
+{
+	var left = abs(first)
+	var right = abs(second)
+	while right != 0
+	{
+		let rest = left % right
+		left = right
+		right = rest
+	}
+
+	return left
+}
+
+struct Vector2
+{
+	x: f32
+	y: f32
+
+	fn op +(other: Vector2) -> Vector2 => Vector2(self.x + other.x, self.y + other.y)
+	fn op -(other: Vector2) -> Vector2 => Vector2(self.x - other.x, self.y - other.y)
+	fn op *(scale: f32) -> Vector2 => Vector2(self.x * scale, self.y * scale)
+	fn op ==(other: Vector2) -> bool => self.x == other.x && self.y == other.y
+	fn get_dot(other: Vector2) -> f32 => self.x * other.x + self.y * other.y
+	fn get_length() -> f32 => sqrt(self.get_dot(self))
+	fn to_string() -> String => "({self.x}, {self.y})"
+}
+
+struct Vector3
+{
+	x: f32
+	y: f32
+	z: f32
+
+	fn op +(other: Vector3) -> Vector3 => Vector3(self.x + other.x, self.y + other.y, self.z + other.z)
+	fn op -(other: Vector3) -> Vector3 => Vector3(self.x - other.x, self.y - other.y, self.z - other.z)
+	fn op *(scale: f32) -> Vector3 => Vector3(self.x * scale, self.y * scale, self.z * scale)
+	fn op ==(other: Vector3) -> bool => self.x == other.x && self.y == other.y && self.z == other.z
+	fn get_dot(other: Vector3) -> f32 => self.x * other.x + self.y * other.y + self.z * other.z
+	fn get_length() -> f32 => sqrt(self.get_dot(self))
+
+	fn get_cross(other: Vector3) -> Vector3
+	{
+		let x = self.y * other.z - self.z * other.y
+		let y = self.z * other.x - self.x * other.z
+		return Vector3(x, y, self.x * other.y - self.y * other.x)
+	}
+
+	fn get_normalized() -> Vector3
+	{
+		let length = self.get_length()
+		return if length > 0.0 { self * (1.0 / length) } else { self }
+	}
+
+	fn to_string() -> String => "({self.x}, {self.y}, {self.z})"
+}

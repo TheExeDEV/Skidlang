@@ -1,0 +1,160 @@
+struct Queue<T>
+{
+	private data: *T
+	private start: int
+	private count: int
+	private capacity: int
+
+	drop
+	{
+		self.clear()
+		if self.data != null
+		{
+			heap_release(self.data)
+		}
+	}
+
+	fn get_count() -> int => self.count
+	fn is_empty() -> bool => self.count == 0
+
+	private fn get_place(index: int) -> *T => self.data + ((self.start + index) & (self.capacity - 1))
+
+	private mut fn grow()
+	{
+		if self.count < self.capacity
+		{
+			return
+		}
+
+		let capacity = max(self.capacity * 2, 8)
+		let grown = heap_allocate(capacity * size_of<T>()) as *T
+		for index in 0..self.count
+		{
+			copy_memory(grown + index, self.get_place(index), size_of<T>())
+		}
+
+		if self.data != null
+		{
+			heap_release(self.data)
+		}
+
+		self.data = grown
+		self.start = 0
+		self.capacity = capacity
+	}
+
+	mut fn add_last(own value: T)
+	{
+		self.grow()
+		write_to(self.get_place(self.count), value)
+		self.count += 1
+	}
+
+	mut fn add_first(own value: T)
+	{
+		self.grow()
+		self.start = (self.start - 1) & (self.capacity - 1)
+		write_to(self.get_place(0), value)
+		self.count += 1
+	}
+
+	mut fn take_first() -> T?
+	{
+		if self.count == 0
+		{
+			return null
+		}
+
+		let taken = read_from(self.get_place(0))
+		self.start = (self.start + 1) & (self.capacity - 1)
+		self.count -= 1
+		return Some(taken)
+	}
+
+	mut fn take_last() -> T?
+	{
+		if self.count == 0
+		{
+			return null
+		}
+
+		self.count -= 1
+		return Some(read_from(self.get_place(self.count)))
+	}
+
+	fn op [](index: int) -> *T
+	{
+		assert(index >= 0 && index < self.count, "the queue has no such element")
+		return self.get_place(index)
+	}
+
+	mut fn clear()
+	{
+		while self.count > 0
+		{
+			self.count -= 1
+			drop_at(self.get_place(self.count))
+		}
+	}
+}
+
+struct Heap<T>
+{
+	private items: List<T>
+	private is_before: fn(T, T) -> bool
+
+	init(is_before: fn(T, T) -> bool)
+	{
+		self.is_before = is_before
+	}
+
+	fn get_count() -> int => self.items.len
+	fn is_empty() -> bool => self.items.len == 0
+
+	mut fn add(own value: T)
+	{
+		self.items.add(value)
+		var index = self.items.len - 1
+		while index > 0
+		{
+			let parent = (index - 1) / 2
+			if !self.is_before(self.items[index], self.items[parent])
+			{
+				return
+			}
+
+			self.items.swap(index, parent)
+			index = parent
+		}
+	}
+
+	mut fn take() -> T?
+	{
+		if self.items.len == 0
+		{
+			return null
+		}
+
+		let taken = self.items.remove_swap(0)
+		var index = 0
+		loop
+		{
+			var best = index
+			for child in (index * 2 + 1)..=(index * 2 + 2)
+			{
+				if child < self.items.len && self.is_before(self.items[child], self.items[best])
+				{
+					best = child
+				}
+			}
+
+			if best == index
+			{
+				return Some(taken)
+			}
+
+			self.items.swap(index, best)
+			index = best
+		}
+	}
+}

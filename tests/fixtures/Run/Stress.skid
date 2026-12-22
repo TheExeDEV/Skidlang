@@ -1,0 +1,114 @@
+import Std.Random
+
+struct Pair
+{
+	key: int
+	name: String
+
+	fn op <(other: Pair) -> bool => self.key < other.key
+}
+
+fn check_order<T>(items: []T) -> bool
+{
+	for index in 1..items.len
+	{
+		if items[index] < items[index - 1]
+		{
+			return false
+		}
+	}
+
+	return true
+}
+
+fn check_sort(count: int, range: int, mut random: Random) -> bool
+{
+	var items = List<int>()
+	var total = 0
+	for index in 0..count
+	{
+		let value = random.get_int(0, range)
+		total += value
+		items.add(value)
+	}
+
+	items.sort()
+	let is_sorted = check_order(items) && items.get_sum() == total
+	items.sort()
+	let is_kept = check_order(items)
+	items.reverse()
+	items.sort()
+	return is_sorted && is_kept && check_order(items) && items.get_sum() == total
+}
+
+fn check_map(mut random: Random) -> bool
+{
+	var map = Map<int, int>()
+	var model = List<int>()
+	model.resize(500, -1)
+	var count = 0
+	for step in 0..200000
+	{
+		let key = random.get_int(0, 499)
+		if random.get_int(0, 2) == 0
+		{
+			let is_present = model[key] >= 0
+			if map.remove(key) != is_present
+			{
+				return false
+			}
+
+			count -= is_present as int
+			model[key] = -1
+			continue
+		}
+
+		count += (model[key] < 0) as int
+		model[key] = step
+		map.set(key, step)
+	}
+
+	for key, value in model
+	{
+		let found = map.get(key)
+		if (found == null) != (value < 0) || (found != null && *found != value)
+		{
+			return false
+		}
+	}
+
+	return map.get_count() == count
+}
+
+fn main()
+{
+	var random = Random(7)
+	for count in [0, 1, 2, 3, 24, 25, 26, 100, 1000, 50000]
+	{
+		for range in [0, 1, 5, 1000000]
+		{
+			if !check_sort(count, range, mut random)
+			{
+				print("sort is broken for {count} items up to {range}")
+			}
+		}
+	}
+
+	var pairs = List<Pair>()
+	for index in 0..5000
+	{
+		let key = random.get_int(0, 300)
+		pairs.add(Pair(key, "name {key}"))
+	}
+
+	pairs.sort()
+	print(check_order(pairs))
+	var is_same = true
+	for pair in pairs
+	{
+		is_same = is_same && pair.name == "name {pair.key}"
+	}
+
+	print(is_same)
+	print(check_map(mut random))
+}

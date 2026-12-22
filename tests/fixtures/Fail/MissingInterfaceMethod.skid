@@ -1,0 +1,13 @@
+interface Named
+{
+	fn get_name() -> str
+}
+
+class Dog : Named
+{
+}
+
+fn main()
+{
+	let dog = new Dog()
+}

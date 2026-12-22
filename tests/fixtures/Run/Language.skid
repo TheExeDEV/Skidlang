@@ -1,0 +1,163 @@
+struct Point
+{
+	x: int
+	y: int = 7
+
+	fn op +(other: Point) -> Point => Point(self.x + other.x, self.y + other.y)
+	fn op ==(other: Point) -> bool => self.x == other.x && self.y == other.y
+	mut fn move_by(dx: int, dy: int)
+	{
+		self.x += dx
+		self.y += dy
+	}
+	fn to_string() -> String => "({self.x}, {self.y})"
+}
+
+abstract class Animal
+{
+	name: String
+	protected age: int
+
+	init(name: str, age: int = 1)
+	{
+		self.name = String.from(name)
+		self.age = age
+	}
+
+	drop
+	{
+		print("drop {self.name}")
+	}
+
+	abstract fn speak() -> str
+	virtual fn describe() -> String => "{self.name} says {self.speak()}"
+	fn get_age() -> int => self.age
+}
+
+interface Named
+{
+	fn get_name() -> str
+}
+
+class Dog : Animal, Named
+{
+	tricks: List<String>
+
+	init(name: str) : super(name, age: 3)
+	{
+		self.tricks.add("sit")
+	}
+
+	override fn speak() -> str => "Woof"
+	override fn describe() -> String => super.describe() + "!"
+	fn get_name() -> str => self.name
+}
+
+class Puppy : Dog
+{
+	init(name: str) : super(name) {}
+	override fn speak() -> str => "Yip"
+}
+
+enum Shape
+{
+	Circle(radius: f64)
+	Rect(width: f64, height: f64)
+	Empty
+
+	fn get_area() -> f64
+	{
+		return match self
+		{
+			Circle(radius) => 3.14159 * radius * radius
+			Rect(width, height) => width * height
+			Empty => 0.0
+		}
+	}
+}
+
+enum Color : u8 { Red = 1, Green, Blue }
+
+fn divide(a: int, b: int) -> Result<int, String>
+{
+	if b == 0
+	{
+		return Err("cannot divide {a} by zero")
+	}
+
+	return Ok(a / b)
+}
+
+fn compute(a: int, b: int) -> Result<int, String>
+{
+	let first = divide(a, b)?
+	return Ok(first + 1)
+}
+
+fn show(named: Named)
+{
+	print("named {named.get_name()}")
+}
+
+fn find_even(items: []int) -> int?
+{
+	for item in items
+	{
+		if item % 2 == 0
+		{
+			return item
+		}
+	}
+
+	return null
+}
+
+fn main()
+{
+	var p = Point(1, 2) + Point(x: 10)
+	p.move_by(1, 1)
+	print(p)
+	print(p == Point(12, 10))
+	let animals = List<Animal>()
+	var list = List<Animal>()
+	list.add(new Dog("Rex"))
+	list.add(new Puppy("Bim"))
+	for animal in list
+	{
+		print(animal.describe())
+		print("{animal.name} is {animal.get_age()}")
+		if let dog = animal as? Puppy
+		{
+			show(dog)
+		}
+	}
+	let shapes = [Shape.Circle(2.0), Shape.Rect(3.0, 4.5), Shape.Empty]
+	for shape in shapes { print("{shape.get_area():.3}") }
+	print("{Color.Green} {Color.Blue as int} {255:x} {42:08} {3.5} {0.1 + 0.2}")
+	match compute(10, 0)
+	{
+		Ok(value) => print(value)
+		Err(error) => print("error: {error}")
+	}
+	print(compute(10, 2).unwrap())
+	if let even = find_even([1, 3, 8, 5]) { print("even {even}") }
+	print(find_even([1, 3]))
+	var numbers = List.from([5, 3, 9, 1, 7])
+	numbers.sort()
+	print(numbers)
+	print(numbers.map(fn(x) => x * x).filter(fn(x) => x > 10))
+	var map = Map<String, int>()
+	map.set("one", 1)
+	map.set("two", 2)
+	map.set("three", 3)
+	map["two"] = 22
+	map.remove("one")
+	for entry in map { print("{entry.key} = {entry.value}") }
+	print("a,b,,c".split(",").join("-"))
+	print("Привет, мир".to_wide().len)
+	defer print("deferred")
+	var sum = 0
+	for i in 0..10 step 3 { sum += i }
+	for i in 10..=0 step -5 { print("down {i}") }
+	print(sum)
+}

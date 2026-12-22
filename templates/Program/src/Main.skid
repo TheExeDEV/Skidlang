@@ -1,0 +1,10 @@
+fn main()
+{
+	let name = "SkidLang"
+	print("Hello from {name}!")
+}
+
+test "math works"
+{
+	assert(2 + 2 == 4)
+}

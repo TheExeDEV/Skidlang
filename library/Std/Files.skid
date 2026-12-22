@@ -1,0 +1,206 @@
+private const GENERIC_READ: u32 = 0x80000000
+private const GENERIC_WRITE: u32 = 0x40000000
+private const APPEND_DATA: u32 = 4
+private const SHARE_READ: u32 = 1
+private const CREATE_ALWAYS: u32 = 2
+private const OPEN_EXISTING: u32 = 3
+private const OPEN_ALWAYS: u32 = 4
+private const NORMAL_FILE: u32 = 0x80
+private const DIRECTORY_FLAG: u32 = 0x10
+private const INVALID_ATTRIBUTES: u32 = 0xFFFFFFFF
+private const CHUNK_SIZE: int = 0x40000000
+
+private struct FindData
+{
+	attributes: u32
+	times: [3]u64
+	size_high: u32
+	size_low: u32
+	reserved: [2]u32
+	name: [260]u16
+	short_name: [14]u16
+}
+
+private extern "kernel32.dll"
+{
+	fn CreateFileW(path: *u16, access: u32, share: u32, security: *void, creation: u32, flags: u32, template: *void) -> *void
+	fn ReadFile(file: *void, data: *void, size: u32, count: *u32, overlapped: *void) -> i32
+	fn WriteFile(file: *void, data: *void, size: u32, written: *u32, overlapped: *void) -> i32
+	fn GetFileSizeEx(file: *void, size: *i64) -> i32
+	fn SetFilePointerEx(file: *void, distance: i64, position: *i64, origin: u32) -> i32
+	fn CloseHandle(handle: *void) -> i32
+	fn GetFileAttributesW(path: *u16) -> u32
+	fn DeleteFileW(path: *u16) -> i32
+	fn MoveFileExW(from: *u16, to: *u16, flags: u32) -> i32
+	fn CopyFileW(from: *u16, to: *u16, is_kept: i32) -> i32
+	fn CreateDirectoryW(path: *u16, security: *void) -> i32
+	fn RemoveDirectoryW(path: *u16) -> i32
+	fn FindFirstFileW(path: *u16, data: *FindData) -> *void
+	fn FindNextFileW(search: *void, data: *FindData) -> i32
+	fn FindClose(search: *void) -> i32
+	fn GetLastError() -> u32
+}
+
+private fn make_error(action: str, path: str) -> Error
+{
+	let code = GetLastError() as int
+	return Error.from("cannot {action} {path}", code)
+}
+
+struct File
+{
+	handle: *void
+
+	drop
+	{
+		if self.handle != null
+		{
+			CloseHandle(self.handle)
+		}
+	}
+
+	private static fn open_with(path: str, access: u32, creation: u32) -> Result<File, Error>
+	{
+		let handle = CreateFileW(path.to_wide().data, access, SHARE_READ, null, creation, NORMAL_FILE, null)
+		if handle as int == -1
+		{
+			return Err(make_error("open", path))
+		}
+
+		return Ok(File(handle: handle))
+	}
+
+	static fn open(path: str) -> Result<File, Error> => File.open_with(path, GENERIC_READ, OPEN_EXISTING)
+	static fn create(path: str) -> Result<File, Error> => File.open_with(path, GENERIC_READ | GENERIC_WRITE, CREATE_ALWAYS)
+	static fn append(path: str) -> Result<File, Error> => File.open_with(path, APPEND_DATA, OPEN_ALWAYS)
+
+	fn get_size() -> int
+	{
+		var size: i64 = 0
+		GetFileSizeEx(self.handle, &size)
+		return size
+	}
+
+	fn set_position(position: int) -> bool => SetFilePointerEx(self.handle, position, null, 0) != 0
+
+	fn read(buffer: []u8) -> int
+	{
+		var count: u32 = 0
+		if ReadFile(self.handle, buffer.data, min(buffer.len, CHUNK_SIZE) as u32, &count, null) == 0
+		{
+			return -1
+		}
+
+		return count as int
+	}
+
+	fn write(data: []u8) -> bool
+	{
+		var position = 0
+		while position < data.len
+		{
+			var count: u32 = 0
+			let size = min(data.len - position, CHUNK_SIZE) as u32
+			if WriteFile(self.handle, data.data + position, size, &count, null) == 0
+			{
+				return false
+			}
+
+			position += count as int
+		}
+
+		return true
+	}
+
+	fn write_text(text: str) -> bool => self.write(text as []u8)
+}
+
+fn read_bytes(path: str) -> Result<List<u8>, Error>
+{
+	let file = File.open(path)?
+	var data = List<u8>.with_capacity(file.get_size() + 1)
+	loop
+	{
+		data.reserve(data.len + 4096)
+		let count = file.read(data.data[data.len..data.capacity])
+		if count < 0
+		{
+			return Err(make_error("read", path))
+		}
+
+		if count == 0
+		{
+			return Ok(data)
+		}
+
+		data.len += count
+	}
+}
+
+fn read_text(path: str) -> Result<String, Error>
+{
+	let bytes = read_bytes(path)?
+	return Ok(String.from(bytes[..] as str))
+}
+
+fn write_text(path: str, text: str) -> Result<void, Error>
+{
+	let file = File.create(path)?
+	if !file.write_text(text)
+	{
+		return Err(make_error("write", path))
+	}
+
+	return Ok()
+}
+
+fn append_text(path: str, text: str) -> Result<void, Error>
+{
+	let file = File.append(path)?
+	if !file.write_text(text)
+	{
+		return Err(make_error("write", path))
+	}
+
+	return Ok()
+}
+
+fn has_path(path: str) -> bool => GetFileAttributesW(path.to_wide().data) != INVALID_ATTRIBUTES
+
+fn is_directory(path: str) -> bool
+{
+	let attributes = GetFileAttributesW(path.to_wide().data)
+	return attributes != INVALID_ATTRIBUTES && attributes & DIRECTORY_FLAG != 0
+}
+
+fn delete_file(path: str) -> bool => DeleteFileW(path.to_wide().data) != 0
+fn move_file(from: str, to: str) -> bool => MoveFileExW(from.to_wide().data, to.to_wide().data, 1) != 0
+fn copy_file(from: str, to: str) -> bool => CopyFileW(from.to_wide().data, to.to_wide().data, 0) != 0
+fn create_directory(path: str) -> bool => CreateDirectoryW(path.to_wide().data, null) != 0
+fn delete_directory(path: str) -> bool => RemoveDirectoryW(path.to_wide().data) != 0
+
+fn list_directory(path: str) -> Result<List<String>, Error>
+{
+	var names = List<String>()
+	var data = FindData()
+	let search = FindFirstFileW("{path}\\*".to_wide().data, &data)
+	if search as int == -1
+	{
+		return Err(make_error("list", path))
+	}
+
+	defer FindClose(search)
+	loop
+	{
+		let name = String.from_wide(&data.name as *u16)
+		if name != "." && name != ".."
+		{
+			names.add(name)
+		}
+
+		if FindNextFileW(search, &data) == 0
+		{
+			return Ok(names)
+		}
+	}
+}

@@ -1,0 +1,40 @@
+import Std.Win32
+import Std.Memory
+import Std.Processes
+
+type Tick = fn() -> u32
+
+fn on_message(window: Window, message: u32, wparam: u64, lparam: i64) -> i64
+{
+	if message == WM_DESTROY { PostQuitMessage(7) }
+	return DefWindowProcW(window, message, wparam, lparam)
+}
+
+fn main()
+{
+	assert(size_of<MSG>() == 48)
+	assert(size_of<WNDCLASSEXW>() == 80)
+	assert(size_of<PAINTSTRUCT>() == 72)
+	assert(size_of<SYSTEM_INFO>() == 48)
+	assert(size_of<MEMORY_BASIC_INFORMATION>() == 48)
+	assert(size_of<STARTUPINFOW>() == 104)
+	assert(size_of<PROCESSENTRY32W>() == 568)
+	var value = 1234
+	let memory = ProcessMemory.open(GetCurrentProcessId() as int, true).unwrap()
+	print(memory.read<int>(&value as u64).unwrap())
+	print(memory.write(&value as u64, 99))
+	print(value)
+	let pages = Pages(4096)
+	pages.get_bytes()[10] = 0xAB
+	print(find_pattern(pages.get_bytes(), [0, 0xAB, -1, 0]))
+	print("{get_module_address("kernel32.dll") != 0}")
+	if let tick = get_function<Tick>("kernel32.dll", "GetTickCount") { print(tick() > 0) }
+	print(list_processes().len > 0)
+	print(get_program_path().ends_with("Windows.exe"))
+	var arena = Arena()
+	let numbers = arena.allocate<int>(100)
+	numbers[99] = 5
+	print(numbers[99])
+	var description = WNDCLASSEXW(procedure: on_message, instance: GetModuleHandleW(null), class_name: w"Demo")
+	print(RegisterClassExW(&description) != 0)
+}

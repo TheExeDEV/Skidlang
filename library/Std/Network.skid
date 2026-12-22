@@ -1,0 +1,172 @@
+private const FAMILY_INTERNET: i32 = 2
+private const KIND_STREAM: i32 = 1
+private const PROTOCOL_TCP: i32 = 6
+private const SOCKET_VERSION: u16 = 0x0202
+private const LEVEL_SOCKET: i32 = 0xFFFF
+private const OPTION_RECEIVE_TIMEOUT: i32 = 0x1006
+private const OPTION_EXCLUSIVE: i32 = -5
+private const OPTION_NO_DELAY: i32 = 1
+private const BACKLOG: i32 = 0x7FFFFFFF
+private const INVALID_SOCKET: u64 = 0xFFFFFFFFFFFFFFFF
+private const SHUTDOWN_SEND: i32 = 1
+
+private struct SocketAddress
+{
+	family: u16 = 2
+	port: u16
+	address: u32
+	padding: u64
+}
+
+private struct AddressInfo
+{
+	flags: i32
+	family: i32
+	kind: i32
+	protocol: i32
+	size: u64
+	name: *u16
+	address: *SocketAddress
+	next: *AddressInfo
+}
+
+private extern "ws2_32.dll"
+{
+	fn WSAStartup(version: u16, data: *void) -> i32
+	fn WSAGetLastError() -> i32
+	fn socket(family: i32, kind: i32, protocol: i32) -> u64
+	fn bind(socket: u64, address: *SocketAddress, size: i32) -> i32
+	fn listen(socket: u64, backlog: i32) -> i32
+	fn accept(socket: u64, address: *SocketAddress, size: *i32) -> u64
+	fn connect(socket: u64, address: *SocketAddress, size: i32) -> i32
+	fn recv(socket: u64, data: *u8, size: i32, flags: i32) -> i32
+	fn send(socket: u64, data: *u8, size: i32, flags: i32) -> i32
+	fn shutdown(socket: u64, how: i32) -> i32
+	fn closesocket(socket: u64) -> i32
+	fn setsockopt(socket: u64, level: i32, option: i32, value: *void, size: i32) -> i32
+	fn GetAddrInfoW(name: *u16, service: *u16, hints: *AddressInfo, output: **AddressInfo) -> i32
+	fn FreeAddrInfoW(information: *AddressInfo)
+}
+
+private var is_started: i32 = 0
+
+private fn start_sockets()
+{
+	if atomic_exchange(&is_started, 1) == 0
+	{
+		var data: [512]u8
+		WSAStartup(SOCKET_VERSION, &data)
+	}
+}
+
+struct Socket
+{
+	private handle: u64
+
+	drop
+	{
+		if self.handle != 0
+		{
+			closesocket(self.handle)
+		}
+	}
+
+	private static fn create() -> Result<Socket, Error>
+	{
+		start_sockets()
+		let handle = socket(FAMILY_INTERNET, KIND_STREAM, PROTOCOL_TCP)
+		if handle == INVALID_SOCKET
+		{
+			return Err(Error.from("cannot create a socket", WSAGetLastError() as int))
+		}
+
+		return Ok(Socket(handle: handle))
+	}
+
+	static fn listen_at(port: u16, is_public: bool = false) -> Result<Socket, Error>
+	{
+		let created = Socket.create()?
+		let address = if is_public { 0 as u32 } else { swap_bytes(0x7F000001 as u32) }
+		var target = SocketAddress(port: swap_bytes(port), address: address)
+		var enabled: i32 = 1
+		setsockopt(created.handle, LEVEL_SOCKET, OPTION_EXCLUSIVE, &enabled, 4)
+		if bind(created.handle, &target, 16) != 0 || listen(created.handle, BACKLOG) != 0
+		{
+			return Err(Error.from("cannot listen on port {port}", WSAGetLastError() as int))
+		}
+
+		return Ok(created)
+	}
+
+	static fn connect_to(host: str, port: u16) -> Result<Socket, Error>
+	{
+		let created = Socket.create()?
+		var hints = AddressInfo(family: FAMILY_INTERNET, kind: KIND_STREAM)
+		var found: *AddressInfo = null
+		if GetAddrInfoW(host.to_wide().data, null, &hints, &found) != 0
+		{
+			return Err(Error.from("cannot find {host}", WSAGetLastError() as int))
+		}
+
+		defer FreeAddrInfoW(found)
+		found.address.port = swap_bytes(port)
+		if connect(created.handle, found.address, 16) != 0
+		{
+			return Err(Error.from("cannot connect to {host}:{port}", WSAGetLastError() as int))
+		}
+
+		created.set_fast()
+		return Ok(created)
+	}
+
+	fn accept_next() -> Socket?
+	{
+		let handle = accept(self.handle, null, null)
+		if handle == INVALID_SOCKET
+		{
+			return null
+		}
+
+		let accepted = Socket(handle: handle)
+		accepted.set_fast()
+		return Some(accepted)
+	}
+
+	private fn set_fast()
+	{
+		var enabled: i32 = 1
+		setsockopt(self.handle, PROTOCOL_TCP, OPTION_NO_DELAY, &enabled, 4)
+	}
+
+	fn set_timeout(milliseconds: int)
+	{
+		var time = milliseconds as u32
+		setsockopt(self.handle, LEVEL_SOCKET, OPTION_RECEIVE_TIMEOUT, &time, 4)
+	}
+
+	fn receive(buffer: []u8) -> int => recv(self.handle, buffer.data, min(buffer.len, 0x40000000) as i32, 0) as int
+
+	fn send_all(data: []u8) -> bool
+	{
+		var position = 0
+		while position < data.len
+		{
+			let count = send(self.handle, data.data + position, min(data.len - position, 0x40000000) as i32, 0)
+			if count <= 0
+			{
+				return false
+			}
+
+			position += count
+		}
+
+		return true
+	}
+
+	fn send_text(text: str) -> bool => self.send_all(text as []u8)
+
+	fn finish()
+	{
+		shutdown(self.handle, SHUTDOWN_SEND)
+	}
+}

@@ -1,0 +1,108 @@
+struct Item
+{
+	name: String
+	fn clone() -> Item => Item(self.name.clone())
+}
+
+class Node
+{
+	value: int
+	next: Node?
+
+	init(value: int)
+	{
+		self.value = value
+	}
+
+	drop
+	{
+		print("free {self.value}")
+	}
+}
+
+fn pick(own first: Node, own second: Node, flag: bool) -> Node
+{
+	if flag
+	{
+		return first
+	}
+
+	return second
+}
+
+fn maybe(flag: bool)
+{
+	let text = String.from("held")
+	if flag
+	{
+		let other = text
+		print(other)
+	}
+}
+
+fn early(count: int) -> Result<String, Error>
+{
+	let first = String.from("first")
+	for index in 0..count
+	{
+		let inner = String.from("inner {index}")
+		if index == 2
+		{
+			return Err(Error.from("stop at {index}"))
+		}
+
+		if index == 1
+		{
+			continue
+		}
+	}
+
+	return Ok(first)
+}
+
+fn main()
+{
+	var text = String.from("0123456789abcdef")
+	text += text
+	text.add(text)
+	print(text.len)
+	print(text)
+	var list = List.from([Item(String.from("a")), Item(String.from("b"))])
+	list.add_all(list)
+	list.add_all(list)
+	print(list.len)
+	for item in list
+	{
+		write(item.name)
+	}
+	print("")
+	var head = new Node(1)
+	head.next = new Node(2)
+	head.next = new Node(3)
+	let kept = pick(new Node(10), new Node(11), false)
+	print("kept {kept.value}")
+	maybe(true)
+	maybe(false)
+	print(early(5).is_ok())
+	print(early(1).unwrap())
+	var slot: Node? = new Node(20)
+	let taken = slot.take()
+	print(slot.is_none())
+	list.remove(1)
+	list.insert(0, Item(String.from("z")))
+	list = List<Item>()
+	print(list.len)
+	var map = Map<String, List<Item>>()
+	for index in 0..100
+	{
+		var items = List<Item>()
+		items.add(Item("item {index}"))
+		map.set("key {index % 30}", items)
+	}
+	print(map.get_count())
+	var shared = Shared(String.from("shared"))
+	let other = shared.share()
+	let weak = other.get_weak()
+	print(shared.get_count())
+	print(weak.get_shared().is_some())
+}

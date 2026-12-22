@@ -1,0 +1,26 @@
+import Std.Threads
+import Std.Web
+
+const PORT: u16 = 8080
+
+var clicks: Counter
+
+fn show_page(request: Request, mut response: Response)
+{
+	response.send_html(embed("Index.html"))
+}
+
+fn add_click(request: Request, mut response: Response)
+{
+	clicks.add(1)
+	response.send_json(`{"clicks": ` + "{clicks.get()}" + "}")
+}
+
+fn main()
+{
+	var server = Server(PORT)
+	server.add_route("GET", "/", show_page)
+	server.add_route("POST", "/api/click", add_click)
+	open_window("http://127.0.0.1:{PORT}/")
+	server.listen()
+}

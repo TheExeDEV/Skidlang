@@ -1,0 +1,18 @@
+3.1416 3.0 3.0 6
+true
+a
+b
+c
+1 2 5 8 
+true
+1500
+1545
+1
+written
+строка два
+true
+cannot open missing.txt (code 2)
+{"name":"Скид","list":[1,2.5,true,null],"nested":{"a":"x\ny A"}}
+Скид
+1;2.5;true;null;
+expected ',' or ']' at position 5

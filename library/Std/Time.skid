@@ -1,0 +1,77 @@
+private extern "kernel32.dll"
+{
+	fn QueryPerformanceCounter(value: *i64) -> i32
+	fn QueryPerformanceFrequency(value: *i64) -> i32
+	fn GetSystemTimePreciseAsFileTime(value: *u64)
+	fn GetLocalTime(value: *DateTime)
+	fn GetSystemTime(value: *DateTime)
+	fn Sleep(time: u32)
+}
+
+private const UNIX_OFFSET: u64 = 116444736000000000
+
+struct DateTime
+{
+	year: u16
+	month: u16
+	weekday: u16
+	day: u16
+	hour: u16
+	minute: u16
+	second: u16
+	millisecond: u16
+
+	static fn get_local() -> DateTime
+	{
+		var value = DateTime()
+		GetLocalTime(&value)
+		return value
+	}
+
+	static fn get_utc() -> DateTime
+	{
+		var value = DateTime()
+		GetSystemTime(&value)
+		return value
+	}
+
+	fn to_string() -> String => "{self.year:04}-{self.month:02}-{self.day:02} {self.hour:02}:{self.minute:02}:{self.second:02}"
+}
+
+struct Stopwatch
+{
+	private started: i64
+	private frequency: i64
+
+	init()
+	{
+		QueryPerformanceFrequency(&self.frequency)
+		QueryPerformanceCounter(&self.started)
+	}
+
+	fn get_seconds() -> f64
+	{
+		var now: i64 = 0
+		QueryPerformanceCounter(&now)
+		return (now - self.started) as f64 / self.frequency as f64
+	}
+
+	fn get_milliseconds() -> f64 => self.get_seconds() * 1000.0
+
+	mut fn restart()
+	{
+		QueryPerformanceCounter(&self.started)
+	}
+}
+
+fn get_unix_milliseconds() -> int
+{
+	var value: u64 = 0
+	GetSystemTimePreciseAsFileTime(&value)
+	return ((value - UNIX_OFFSET) / 10000) as int
+}
+
+fn sleep(milliseconds: int)
+{
+	Sleep(milliseconds as u32)
+}

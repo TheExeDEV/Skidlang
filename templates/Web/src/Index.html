@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>SkidLang app</title>
+	<style>
+		body { font: 16px system-ui; display: grid; place-content: center; height: 100vh; margin: 0; gap: 12px; }
+	</style>
+</head>
+<body>
+	<input id="name" value="world">
+	<button id="send">Say hello</button>
+	<output id="answer"></output>
+	<script>
+		document.querySelector("#send").onclick = async () => {
+			const name = encodeURIComponent(document.querySelector("#name").value);
+			const response = await fetch(`/api/hello?name=${name}`);
+			document.querySelector("#answer").textContent = (await response.json()).message;
+		};
+	</script>
+</body>
+</html>

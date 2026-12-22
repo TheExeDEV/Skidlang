@@ -1,0 +1,65 @@
+import Std.Math
+import Std.Random
+import Std.Collections
+import Std.Time
+import Std.Threads
+import Std.Files
+import Std.Json
+
+var total: Counter
+
+fn count_up(own amount: int)
+{
+	for i in 0..amount { total.add(1) }
+}
+
+fn work(index: int) { total.add(index) }
+
+fn main()
+{
+	print("{PI:.4} {get_log2(8.0)} {Vector3(1.0, 2.0, 2.0).get_length()} {get_common_divisor(12, 18)}")
+	var random = Random(42)
+	let dice = random.get_int(1, 6)
+	print(dice >= 1 && dice <= 6)
+	var queue = Queue<String>()
+	queue.add_last("b")
+	queue.add_last("c")
+	queue.add_first("a")
+	while let item = queue.take_first() { print(item) }
+	var heap = Heap<int>(fn(a, b) => a < b)
+	for n in [5, 2, 8, 1] { heap.add(n) }
+	while let n = heap.take() { write("{n} ") }
+	print("")
+	let watch = Stopwatch()
+	sleep(20)
+	print(watch.get_milliseconds() >= 19.0)
+	{
+		let a = Thread.start(1000, count_up)
+		let b = Thread.start(500, count_up)
+	}
+	print(total.get())
+	run_parallel(10, work)
+	print(total.get())
+	let shared = Shared(Mutex<List<String>>.create(List<String>()))
+	{
+		let t = Thread.start(shared.share(), fn(own s: Shared<Mutex<List<String>>>) { s.get().lock().get().add("from thread") })
+	}
+	print(shared.get().lock().get().len)
+	let path = "test_file.txt"
+	match write_text(path, "line one\nстрока два\n")
+	{
+		Ok => print("written")
+		Err(error) => print(error)
+	}
+	let text = read_text(path).unwrap()
+	print(text.get_lines()[1])
+	print(delete_file(path))
+	match read_text("missing.txt") { Ok(t) => print(t), Err(error) => print(error) }
+	let source = `{"name": "Скид", "list": [1, 2.5, true, null], "nested": {"a": "x\ny \u0041"}}`
+	let json = Json.parse(source).unwrap()
+	print(json)
+	print(json.get("name").get_text().unwrap())
+	for item in json.get("list").get_items() { write("{item};") }
+	print("")
+	match Json.parse("[1, 2") { Ok(v) => print(v), Err(error) => print(error) }
+}

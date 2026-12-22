@@ -1,0 +1,9 @@
+struct Node
+{
+	next: Node
+}
+
+fn main()
+{
+	let node = Node()
+}

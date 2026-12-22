@@ -1,0 +1,10 @@
+fn get_address() -> *int
+{
+	let value = 5
+	return &value
+}
+
+fn main()
+{
+	print(*get_address())
+}

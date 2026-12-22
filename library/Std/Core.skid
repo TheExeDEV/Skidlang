@@ -1,0 +1,1873 @@
+enum Option<T>
+{
+	None
+	Some(value: T)
+
+	fn is_some() -> bool => self != null
+	fn is_none() -> bool => self == null
+
+	mut fn take() -> T?
+	{
+		let taken = read_from(&self)
+		write_to(&self, null)
+		return taken
+	}
+
+	fn unwrap() -> T
+	{
+		return self.expect("this optional is empty")
+	}
+
+	fn expect(message: str) -> T
+	{
+		match self
+		{
+			None => panic(message)
+			Some(value) =>
+			{
+				let taken = read_from(&value)
+				if needs_drop<T>()
+				{
+					write_to(&self, null)
+				}
+
+				return taken
+			}
+		}
+	}
+
+	fn unwrap_or(own fallback: T) -> T
+	{
+		if self == null
+		{
+			return fallback
+		}
+
+		return self.unwrap()
+	}
+
+	fn clone() -> T?
+	{
+		if let value = self
+		{
+			return Some(clone_of(value))
+		}
+
+		return null
+	}
+
+	fn to_string() -> String
+	{
+		if let value = self
+		{
+			return "{value}"
+		}
+
+		return "null"
+	}
+}
+
+enum Result<T, E>
+{
+	Ok(value: T)
+	Err(error: E)
+
+	fn is_ok() -> bool
+	{
+		match self
+		{
+			Ok => return true
+			Err => return false
+		}
+	}
+
+	fn is_error() -> bool => !self.is_ok()
+
+	fn get_value() -> T?
+	{
+		if self.is_ok()
+		{
+			return Some(self.unwrap())
+		}
+
+		return null
+	}
+
+	fn get_error() -> *E
+	{
+		match self
+		{
+			Ok => return null
+			Err(error) => return &error
+		}
+	}
+
+	fn unwrap() -> T
+	{
+		match self
+		{
+			Ok(value) =>
+			{
+				let taken = read_from(&value)
+				if needs_drop<T>()
+				{
+					set_memory(&self, 0, size_of<Result<T, E>>())
+				}
+
+				return taken
+			}
+			Err(error) => panic("this result holds an error: {error}")
+		}
+	}
+
+	fn unwrap_or(own fallback: T) -> T
+	{
+		if self.is_ok()
+		{
+			return self.unwrap()
+		}
+
+		return fallback
+	}
+}
+
+private const INSERTION_LIMIT = 24
+
+struct Error
+{
+	message: String
+	code: int
+
+	static fn from(message: str, code: int = 0) -> Error => Error(message: make_string(message), code: code)
+
+	fn clone() -> Error => Error(message: self.message.clone(), code: self.code)
+
+	fn to_string() -> String
+	{
+		if self.code == 0
+		{
+			return self.message.clone()
+		}
+
+		return "{self.message} (code {self.code})"
+	}
+}
+
+struct String
+{
+	data: *u8
+	len: int
+	capacity: int
+
+	drop
+	{
+		if self.data != null
+		{
+			heap_release(self.data)
+		}
+	}
+
+	static fn from(text: str) -> String => make_string(text)
+
+	static fn from_wide(text: *u16) -> String
+	{
+		var count = 0
+		while text != null && text[count] != 0
+		{
+			count += 1
+		}
+
+		return String.from_units(text[0..count])
+	}
+
+	static fn from_units(units: []u16) -> String
+	{
+		var output = String()
+		var index = 0
+		while index < units.len
+		{
+			var code = units[index] as u32
+			index += 1
+			if code >= 0xD800 && code < 0xDC00 && index < units.len
+			{
+				code = 0x10000 + ((code - 0xD800) << 10) + (units[index] as u32 - 0xDC00)
+				index += 1
+			}
+
+			output.add_code(code)
+		}
+
+		return output
+	}
+
+	fn op view() -> str => self.data[0..self.len] as str
+
+	mut fn reserve(capacity: int)
+	{
+		if capacity <= self.capacity
+		{
+			return
+		}
+
+		let grown = max(max(capacity, self.capacity * 2), 16)
+		self.data = heap_resize(self.data, self.len, grown) as *u8
+		self.capacity = grown
+	}
+
+	mut fn add(text: str)
+	{
+		if text.len == 0
+		{
+			return
+		}
+
+		if self.len + text.len > self.capacity && text.data >= self.data && text.data < self.data + self.capacity
+		{
+			let copy = make_string(text)
+			self.add(copy)
+			return
+		}
+
+		self.reserve(self.len + text.len)
+		move_memory(self.data + self.len, text.data, text.len)
+		self.len += text.len
+	}
+
+	mut fn add_byte(value: u8)
+	{
+		self.reserve(self.len + 1)
+		self.data[self.len] = value
+		self.len += 1
+	}
+
+	mut fn add_code(code: u32)
+	{
+		if code < 0x80
+		{
+			self.add_byte(code as u8)
+		}
+		else if code < 0x800
+		{
+			self.add_byte((0xC0 | (code >> 6)) as u8)
+			self.add_byte((0x80 | (code & 0x3F)) as u8)
+		}
+		else if code < 0x10000
+		{
+			self.add_byte((0xE0 | (code >> 12)) as u8)
+			self.add_byte((0x80 | ((code >> 6) & 0x3F)) as u8)
+			self.add_byte((0x80 | (code & 0x3F)) as u8)
+		}
+		else
+		{
+			self.add_byte((0xF0 | (code >> 18)) as u8)
+			self.add_byte((0x80 | ((code >> 12) & 0x3F)) as u8)
+			self.add_byte((0x80 | ((code >> 6) & 0x3F)) as u8)
+			self.add_byte((0x80 | (code & 0x3F)) as u8)
+		}
+	}
+
+	mut fn op +=(text: str)
+	{
+		self.add(text)
+	}
+
+	mut fn clear()
+	{
+		self.len = 0
+	}
+
+	mut fn truncate(length: int)
+	{
+		if length < self.len
+		{
+			self.len = max(length, 0)
+		}
+	}
+
+	fn clone() -> String => make_string(self)
+
+	mut fn get_pointer() -> *u8
+	{
+		self.reserve(self.len + 1)
+		self.data[self.len] = 0
+		return self.data
+	}
+}
+
+struct List<T>
+{
+	data: *T
+	len: int
+	capacity: int
+
+	drop
+	{
+		self.clear()
+		if self.data != null
+		{
+			heap_release(self.data)
+		}
+	}
+
+	static fn with_capacity(capacity: int) -> List<T>
+	{
+		var list = List<T>()
+		list.reserve(capacity)
+		return list
+	}
+
+	static fn from(items: []T) -> List<T>
+	{
+		var list = List<T>.with_capacity(items.len)
+		list.add_all(items)
+		return list
+	}
+
+	fn op view() -> []T => self.data[0..self.len]
+
+	fn is_empty() -> bool => self.len == 0
+
+	mut fn reserve(capacity: int)
+	{
+		if capacity <= self.capacity
+		{
+			return
+		}
+
+		let grown = max(max(capacity, self.capacity * 2), 4)
+		self.data = heap_resize(self.data, self.len * size_of<T>(), grown * size_of<T>()) as *T
+		self.capacity = grown
+	}
+
+	mut fn add(own value: T)
+	{
+		if self.len == self.capacity
+		{
+			self.reserve(self.len + 1)
+		}
+
+		write_to(self.data + self.len, value)
+		self.len += 1
+	}
+
+	mut fn add_all(items: []T)
+	{
+		if self.len + items.len > self.capacity && items.data >= self.data && items.data < self.data + self.capacity
+		{
+			let copy = items.to_list()
+			self.add_all(copy)
+			return
+		}
+
+		self.reserve(self.len + items.len)
+		for item in items
+		{
+			self.add(clone_of(item))
+		}
+	}
+
+	mut fn insert(index: int, own value: T)
+	{
+		assert(index >= 0 && index <= self.len, "insert position is outside the list")
+		self.reserve(self.len + 1)
+		move_memory(self.data + index + 1, self.data + index, (self.len - index) * size_of<T>())
+		write_to(self.data + index, value)
+		self.len += 1
+	}
+
+	mut fn pop() -> T?
+	{
+		if self.len == 0
+		{
+			return null
+		}
+
+		self.len -= 1
+		return Some(read_from(self.data + self.len))
+	}
+
+	mut fn remove(index: int) -> T
+	{
+		assert(index >= 0 && index < self.len, "remove position is outside the list")
+		let removed = read_from(self.data + index)
+		self.len -= 1
+		move_memory(self.data + index, self.data + index + 1, (self.len - index) * size_of<T>())
+		return removed
+	}
+
+	mut fn remove_swap(index: int) -> T
+	{
+		assert(index >= 0 && index < self.len, "remove position is outside the list")
+		let removed = read_from(self.data + index)
+		self.len -= 1
+		if index != self.len
+		{
+			copy_memory(self.data + index, self.data + self.len, size_of<T>())
+		}
+
+		return removed
+	}
+
+	mut fn keep(test: fn(T) -> bool)
+	{
+		var kept = 0
+		for index in 0..self.len
+		{
+			let place = self.data + index
+			if !test(*place)
+			{
+				drop_at(place)
+				continue
+			}
+
+			if kept != index
+			{
+				copy_memory(self.data + kept, place, size_of<T>())
+			}
+
+			kept += 1
+		}
+
+		self.len = kept
+	}
+
+	mut fn resize(length: int, value: T)
+	{
+		self.truncate(length)
+		self.reserve(length)
+		while self.len < length
+		{
+			self.add(clone_of(value))
+		}
+	}
+
+	mut fn truncate(length: int)
+	{
+		while self.len > max(length, 0)
+		{
+			self.len -= 1
+			drop_at(self.data + self.len)
+		}
+	}
+
+	mut fn clear()
+	{
+		if needs_drop<T>()
+		{
+			self.truncate(0)
+		}
+
+		self.len = 0
+	}
+
+	fn clone() -> List<T> => List<T>.from(self)
+}
+
+struct Entry<K, V>
+{
+	hash: u64
+	key: K
+	value: V
+}
+
+struct Map<K, V>
+{
+	entries: List<Entry<K, V>>
+	private slots: List<i32>
+
+	fn op view() -> []Entry<K, V> => self.entries
+
+	fn get_count() -> int => self.entries.len
+
+	private fn find_slot<Q>(key: Q, hash: u64) -> int
+	{
+		if self.slots.len == 0
+		{
+			return -1
+		}
+
+		let mask = self.slots.len - 1
+		var slot = hash as int & mask
+		loop
+		{
+			let index = self.slots.data[slot]
+			if index < 0
+			{
+				return -1
+			}
+
+			let entry = self.entries.data + index
+			if entry.hash == hash && entry.key == key
+			{
+				return slot
+			}
+
+			slot = (slot + 1) & mask
+		}
+	}
+
+	private mut fn rebuild(size: int)
+	{
+		self.slots.clear()
+		self.slots.resize(size, -1)
+		let mask = size - 1
+		for index, entry in self.entries
+		{
+			var slot = entry.hash as int & mask
+			while self.slots.data[slot] >= 0
+			{
+				slot = (slot + 1) & mask
+			}
+
+			self.slots.data[slot] = index as i32
+		}
+	}
+
+	fn get<Q>(key: Q) -> *V
+	{
+		let slot = self.find_slot(key, key.get_hash())
+		if slot < 0
+		{
+			return null
+		}
+
+		return &self.entries.data[self.slots.data[slot]].value
+	}
+
+	fn has<Q>(key: Q) -> bool => self.find_slot(key, key.get_hash()) >= 0
+
+	fn op [](key: K) -> *V
+	{
+		let found = self.get(key)
+		assert(found != null, "the map has no such key")
+		return found
+	}
+
+	mut fn set(own key: K, own value: V)
+	{
+		let hash = key.get_hash()
+		let found = self.find_slot(key, hash)
+		if found >= 0
+		{
+			self.entries.data[self.slots.data[found]].value = value
+			return
+		}
+
+		self.entries.add(Entry<K, V>(hash: hash, key: key, value: value))
+		if self.entries.len * 4 > self.slots.len * 3
+		{
+			self.rebuild(max(self.slots.len * 2, 8))
+			return
+		}
+
+		let mask = self.slots.len - 1
+		var slot = hash as int & mask
+		while self.slots.data[slot] >= 0
+		{
+			slot = (slot + 1) & mask
+		}
+
+		self.slots.data[slot] = (self.entries.len - 1) as i32
+	}
+
+	mut fn remove<Q>(key: Q) -> bool
+	{
+		let found = self.find_slot(key, key.get_hash())
+		if found < 0
+		{
+			return false
+		}
+
+		let mask = self.slots.len - 1
+		let index = self.slots.data[found] as int
+		let last = self.entries.len - 1
+		if index != last
+		{
+			var moved = self.entries.data[last].hash as int & mask
+			while self.slots.data[moved] != last as i32
+			{
+				moved = (moved + 1) & mask
+			}
+
+			self.slots.data[moved] = index as i32
+		}
+
+		var hole = found
+		var probe = (found + 1) & mask
+		while self.slots.data[probe] >= 0
+		{
+			let position = self.slots.data[probe] as int
+			let actual = if position == index && index != last { last } else { position }
+			let home = self.entries.data[actual].hash as int & mask
+			if ((probe - home) & mask) >= ((probe - hole) & mask)
+			{
+				self.slots.data[hole] = self.slots.data[probe]
+				hole = probe
+			}
+
+			probe = (probe + 1) & mask
+		}
+
+		self.slots.data[hole] = -1
+		self.entries.remove_swap(index)
+		return true
+	}
+
+	mut fn clear()
+	{
+		self.entries.clear()
+		self.slots.clear()
+	}
+}
+
+struct Set<T>
+{
+	private items: Map<T, bool>
+
+	fn get_count() -> int => self.items.get_count()
+	fn has<Q>(value: Q) -> bool => self.items.has(value)
+	fn op view() -> []Entry<T, bool> => self.items
+
+	mut fn add(own value: T) -> bool
+	{
+		if self.items.has(value)
+		{
+			return false
+		}
+
+		self.items.set(value, true)
+		return true
+	}
+
+	mut fn remove<Q>(value: Q) -> bool => self.items.remove(value)
+
+	mut fn clear()
+	{
+		self.items.clear()
+	}
+}
+
+private struct SharedBlock<T>
+{
+	strong: int
+	weak: int
+	value: T
+}
+
+struct Shared<T>
+{
+	private block: *SharedBlock<T>
+
+	init(own value: T)
+	{
+		self.block = heap_allocate(size_of<SharedBlock<T>>()) as *SharedBlock<T>
+		write_to(self.block, SharedBlock<T>(strong: 1, weak: 1, value: value))
+	}
+
+	drop
+	{
+		if self.block == null || atomic_subtract(&self.block.strong, 1) != 1
+		{
+			return
+		}
+
+		drop_at(&self.block.value)
+		if atomic_subtract(&self.block.weak, 1) == 1
+		{
+			heap_release(self.block)
+		}
+	}
+
+	fn get() -> *T => &self.block.value
+	fn get_count() -> int => atomic_load(&self.block.strong)
+
+	fn share() -> Shared<T>
+	{
+		atomic_add(&self.block.strong, 1)
+		var copy = zeroed<Shared<T>>()
+		copy.block = self.block
+		return copy
+	}
+
+	fn clone() -> Shared<T> => self.share()
+
+	fn get_weak() -> Weak<T>
+	{
+		atomic_add(&self.block.weak, 1)
+		var copy = zeroed<Weak<T>>()
+		copy.block = self.block as *void
+		return copy
+	}
+}
+
+struct Weak<T>
+{
+	block: *void
+
+	drop
+	{
+		if self.block != null && atomic_subtract(&(self.block as *SharedBlock<T>).weak, 1) == 1
+		{
+			heap_release(self.block)
+		}
+	}
+
+	fn get_shared() -> Shared<T>?
+	{
+		let block = self.block as *SharedBlock<T>
+		while block != null
+		{
+			let count = atomic_load(&block.strong)
+			if count == 0
+			{
+				return null
+			}
+
+			if atomic_compare_exchange(&block.strong, count, count + 1)
+			{
+				var copy = zeroed<Shared<T>>()
+				let place = &copy as *void as **SharedBlock<T>
+				*place = block
+				return copy
+			}
+		}
+
+		return null
+	}
+}
+
+extend i8 { fn get_hash() -> u64 => mix_hash(self as u64) }
+extend i16 { fn get_hash() -> u64 => mix_hash(self as u64) }
+extend i32 { fn get_hash() -> u64 => mix_hash(self as i64 as u64) }
+extend i64 { fn get_hash() -> u64 => mix_hash(self as u64) }
+extend u8 { fn get_hash() -> u64 => mix_hash(self as u64) }
+extend u16 { fn get_hash() -> u64 => mix_hash(self as u64) }
+extend u32 { fn get_hash() -> u64 => mix_hash(self as u64) }
+extend u64 { fn get_hash() -> u64 => mix_hash(self) }
+
+extend str
+{
+	fn is_empty() -> bool => self.len == 0
+
+	fn get_hash() -> u64
+	{
+		var hash: u64 = 0x9E3779B97F4A7C15 ^ self.len as u64
+		var index = 0
+		while index + 8 <= self.len
+		{
+			hash = mix_hash(hash ^ *((self.data + index) as *u64))
+			index += 8
+		}
+
+		while index < self.len
+		{
+			hash = (hash ^ self.data[index] as u64) * 0x100000001B3
+			index += 1
+		}
+
+		return mix_hash(hash)
+	}
+
+	fn starts_with(prefix: str) -> bool => self.len >= prefix.len && self[..prefix.len] == prefix
+	fn ends_with(suffix: str) -> bool => self.len >= suffix.len && self[self.len - suffix.len..] == suffix
+	fn contains(part: str) -> bool => self.find(part) >= 0
+
+	fn find(part: str, start: int = 0) -> int
+	{
+		var index = start
+		while index + part.len <= self.len
+		{
+			if self[index..index + part.len] == part
+			{
+				return index
+			}
+
+			index += 1
+		}
+
+		return -1
+	}
+
+	fn find_last(part: str) -> int
+	{
+		var index = self.len - part.len
+		while index >= 0
+		{
+			if self[index..index + part.len] == part
+			{
+				return index
+			}
+
+			index -= 1
+		}
+
+		return -1
+	}
+
+	fn trim() -> str
+	{
+		var start = 0
+		var end = self.len
+		while start < end && is_space(self.data[start])
+		{
+			start += 1
+		}
+
+		while end > start && is_space(self.data[end - 1])
+		{
+			end -= 1
+		}
+
+		return self[start..end]
+	}
+
+	fn split(separator: str) -> List<str>
+	{
+		assert(separator.len > 0, "a separator cannot be empty")
+		var parts = List<str>()
+		var start = 0
+		loop
+		{
+			let end = self.find(separator, start)
+			if end < 0
+			{
+				parts.add(self[start..])
+				return parts
+			}
+
+			parts.add(self[start..end])
+			start = end + separator.len
+		}
+	}
+
+	fn get_lines() -> List<str>
+	{
+		var lines = self.split("\n")
+		for mut line in lines
+		{
+			if line.ends_with("\r")
+			{
+				line = line[..line.len - 1]
+			}
+		}
+
+		return lines
+	}
+
+	fn replace(from: str, to: str) -> String
+	{
+		var output = String()
+		for index, part in self.split(from)
+		{
+			if index > 0
+			{
+				output.add(to)
+			}
+
+			output.add(part)
+		}
+
+		return output
+	}
+
+	fn repeat(count: int) -> String
+	{
+		var output = String()
+		for index in 0..count
+		{
+			output.add(self)
+		}
+
+		return output
+	}
+
+	fn to_upper() -> String
+	{
+		var output = make_string(self)
+		for index in 0..output.len
+		{
+			let code = output.data[index]
+			if code >= 'a' && code <= 'z'
+			{
+				output.data[index] = code - 32
+			}
+		}
+
+		return output
+	}
+
+	fn to_lower() -> String
+	{
+		var output = make_string(self)
+		for index in 0..output.len
+		{
+			let code = output.data[index]
+			if code >= 'A' && code <= 'Z'
+			{
+				output.data[index] = code + 32
+			}
+		}
+
+		return output
+	}
+
+	fn to_int(radix: int = 10) -> int?
+	{
+		let is_negative = self.starts_with("-")
+		let digits = if is_negative { self[1..] } else { self }
+		if digits.len == 0
+		{
+			return null
+		}
+
+		var value = 0
+		for code in digits
+		{
+			let digit = get_digit(code)
+			if digit < 0 || digit >= radix || value > (0x7FFFFFFFFFFFFFFF - digit) / radix
+			{
+				return null
+			}
+
+			value = value * radix + digit
+		}
+
+		return if is_negative { -value } else { value }
+	}
+
+	fn to_wide() -> List<u16>
+	{
+		var units = List<u16>.with_capacity(self.len + 1)
+		var index = 0
+		while index < self.len
+		{
+			let first = self.data[index] as u32
+			let count = if first >= 0xF0 { 3 } else if first >= 0xE0 { 2 } else if first >= 0xC0 { 1 } else { 0 }
+			var code = if count == 0 { first } else { first & (0x3F as u32 >> count as u32) }
+			index += 1
+			for step in 0..count
+			{
+				if index < self.len
+				{
+					code = (code << 6) | (self.data[index] as u32 & 0x3F)
+					index += 1
+				}
+			}
+
+			if code >= 0x10000
+			{
+				units.add((0xD800 + ((code - 0x10000) >> 10)) as u16)
+				units.add((0xDC00 + ((code - 0x10000) & 0x3FF)) as u16)
+			}
+			else
+			{
+				units.add(code as u16)
+			}
+		}
+
+		units.add(0)
+		return units
+	}
+}
+
+extend<T> []T
+{
+	fn is_empty() -> bool => self.len == 0
+
+	fn find(value: T) -> int
+	{
+		for index, item in self
+		{
+			if item == value
+			{
+				return index
+			}
+		}
+
+		return -1
+	}
+
+	fn contains(value: T) -> bool => self.find(value) >= 0
+
+	fn find_where(test: fn(T) -> bool) -> int
+	{
+		for index, item in self
+		{
+			if test(item)
+			{
+				return index
+			}
+		}
+
+		return -1
+	}
+
+	fn swap(first: int, second: int)
+	{
+		if first == second
+		{
+			return
+		}
+
+		let saved = read_from(&self[first])
+		copy_memory(&self[first], &self[second], size_of<T>())
+		write_to(&self[second], saved)
+	}
+
+	fn reverse()
+	{
+		for index in 0..self.len / 2
+		{
+			self.swap(index, self.len - 1 - index)
+		}
+	}
+
+	fn sort()
+	{
+		sort_items(self, fn(first: T, second: T) -> bool => first < second, get_depth_limit(self.len))
+	}
+
+	fn sort_by(is_before: fn(T, T) -> bool)
+	{
+		sort_items(self, is_before, get_depth_limit(self.len))
+	}
+
+	fn map<U>(change: fn(T) -> U) -> List<U>
+	{
+		var output = List<U>.with_capacity(self.len)
+		for item in self
+		{
+			output.add(change(item))
+		}
+
+		return output
+	}
+
+	fn filter(test: fn(T) -> bool) -> List<T>
+	{
+		var output = List<T>()
+		for item in self
+		{
+			if test(item)
+			{
+				output.add(clone_of(item))
+			}
+		}
+
+		return output
+	}
+
+	fn reduce<U>(own start: U, combine: fn(own U, T) -> U) -> U
+	{
+		var total = start
+		for item in self
+		{
+			total = combine(total, item)
+		}
+
+		return total
+	}
+
+	fn get_sum() -> T
+	{
+		var total = zeroed<T>()
+		for item in self
+		{
+			total = total + item
+		}
+
+		return total
+	}
+
+	fn to_list() -> List<T> => List<T>.from(self)
+
+	fn to_string() -> String
+	{
+		var output = make_string("[")
+		for index, item in self
+		{
+			if index > 0
+			{
+				output.add(", ")
+			}
+
+			output.add("{item}")
+		}
+
+		output.add("]")
+		return output
+	}
+}
+
+extend []str
+{
+	fn join(separator: str) -> String
+	{
+		var output = String()
+		for index, part in self
+		{
+			if index > 0
+			{
+				output.add(separator)
+			}
+
+			output.add(part)
+		}
+
+		return output
+	}
+}
+
+fn max<T>(first: T, second: T) -> T => if first < second { second } else { first }
+
+private fn mix_hash(value: u64) -> u64
+{
+	var hash = value ^ (value >> 32)
+	hash *= 0xD6E8FEB86659FD93
+	hash ^= hash >> 32
+	hash *= 0xD6E8FEB86659FD93
+	return hash ^ (hash >> 32)
+}
+
+private fn get_digit(code: u8) -> int
+{
+	return match code
+	{
+		'0'..='9' => (code - '0') as int
+		'a'..='z' => (code - 'a') as int + 10
+		'A'..='Z' => (code - 'A') as int + 10
+		else => -1
+	}
+}
+
+fn is_space(code: u8) -> bool => code == ' ' || (code >= 9 && code <= 13)
+
+private fn sift_down<T>(items: []T, start: int, end: int, is_before: fn(T, T) -> bool)
+{
+	var root = start
+	while root * 2 + 1 < end
+	{
+		var child = root * 2 + 1
+		if child + 1 < end && is_before(items[child], items[child + 1])
+		{
+			child += 1
+		}
+
+		if !is_before(items[root], items[child])
+		{
+			return
+		}
+
+		items.swap(root, child)
+		root = child
+	}
+}
+
+private fn sort_items<T>(all: []T, is_before: fn(T, T) -> bool, level: int)
+{
+	var items = all
+	var depth = level
+	while items.len > INSERTION_LIMIT
+	{
+		if depth == 0
+		{
+			sort_heap(items, is_before)
+			return
+		}
+
+		depth -= 1
+		set_pivot(items, is_before)
+		let count = split_items(items, is_before)
+		if count == 0
+		{
+			items = items[skip_equal(items, is_before)..]
+			continue
+		}
+
+		items.swap(0, count)
+		if count < items.len - count
+		{
+			sort_items(items[..count], is_before, depth)
+			items = items[count + 1..]
+		}
+		else
+		{
+			sort_items(items[count + 1..], is_before, depth)
+			items = items[..count]
+		}
+	}
+
+	sort_insertion(items, is_before)
+}
+
+private fn sort_heap<T>(items: []T, is_before: fn(T, T) -> bool)
+{
+	for index in (items.len / 2 - 1)..=0 step -1
+	{
+		sift_down(items, index, items.len, is_before)
+	}
+
+	for end in (items.len - 1)..0 step -1
+	{
+		items.swap(0, end)
+		sift_down(items, 0, end, is_before)
+	}
+}
+
+private fn sort_insertion<T>(items: []T, is_before: fn(T, T) -> bool)
+{
+	for index in 1..items.len
+	{
+		if !is_before(items.data[index], items.data[index - 1])
+		{
+			continue
+		}
+
+		let held = read_from(items.data + index)
+		var position = index
+		while position > 0 && is_before(held, items.data[position - 1])
+		{
+			copy_memory(items.data + position, items.data + position - 1, size_of<T>())
+			position -= 1
+		}
+
+		write_to(items.data + position, held)
+	}
+}
+
+private fn set_pivot<T>(items: []T, is_before: fn(T, T) -> bool)
+{
+	let middle = items.len / 2
+	let last = items.len - 1
+	if is_before(items[middle], items[0])
+	{
+		items.swap(middle, 0)
+	}
+
+	if is_before(items[last], items[middle])
+	{
+		items.swap(last, middle)
+		if is_before(items[middle], items[0])
+		{
+			items.swap(middle, 0)
+		}
+	}
+
+	items.swap(0, middle)
+}
+
+private fn split_items<T>(items: []T, is_before: fn(T, T) -> bool) -> int
+{
+	let data = items.data
+	var count = 0
+	for index in 1..items.len
+	{
+		let is_less = is_before(data[index], data[0])
+		swap_places(data + count + 1, data + index)
+		count += is_less as int
+	}
+
+	return count
+}
+
+private fn skip_equal<T>(items: []T, is_before: fn(T, T) -> bool) -> int
+{
+	let data = items.data
+	var count = 1
+	for index in 1..items.len
+	{
+		let is_equal = !is_before(data[0], data[index])
+		swap_places(data + count, data + index)
+		count += is_equal as int
+	}
+
+	return count
+}
+
+private fn swap_places<T>(first: *T, second: *T)
+{
+	let held = read_from(first)
+	let other = read_from(second)
+	write_to(first, other)
+	write_to(second, held)
+}
+
+private fn get_depth_limit(count: int) -> int => 2 * (64 - leading_zeros(count as u64)) as int
+
+fn min<T>(first: T, second: T) -> T => if second < first { second } else { first }
+fn clamp<T>(value: T, low: T, high: T) -> T => if value < low { low } else if high < value { high } else { value }
+
+fn swap<T>(mut first: T, mut second: T)
+{
+	let saved = read_from(&first)
+	copy_memory(&first, &second, size_of<T>())
+	write_to(&second, saved)
+}
+
+fn replace<T>(mut place: T, own value: T) -> T
+{
+	let previous = read_from(&place)
+	write_to(&place, value)
+	return previous
+}
+
+fn get_text(pointer: *u8) -> str
+{
+	var count = 0
+	while pointer != null && pointer[count] != 0
+	{
+		count += 1
+	}
+
+	return pointer[0..count] as str
+}
+
+private fn make_string(text: str) -> String
+{
+	var output = String()
+	output.add(text)
+	return output
+}
+
+private fn join_text(first: str, second: str) -> String
+{
+	var output = String()
+	output.reserve(first.len + second.len)
+	output.add(first)
+	output.add(second)
+	return output
+}
+
+private fn is_same_text(first: str, second: str) -> bool => first.len == second.len && memory_compare(first.data, second.data, first.len as u64) == 0
+
+private fn compare_text(first: str, second: str) -> i32
+{
+	let order = memory_compare(first.data, second.data, min(first.len, second.len) as u64)
+	if order != 0
+	{
+		return order
+	}
+
+	return if first.len < second.len { -1 } else if first.len > second.len { 1 } else { 0 }
+}
+
+private fn append_text(mut target: String, text: str)
+{
+	target.add(text)
+}
+
+private fn append_unsigned(mut target: String, value: u64)
+{
+	var digits: [20]u8
+	var position = 20
+	var rest = value
+	loop
+	{
+		position -= 1
+		digits[position] = (rest % 10) as u8 + '0'
+		rest /= 10
+		if rest == 0
+		{
+			break
+		}
+	}
+
+	target.add(digits[position..] as str)
+}
+
+private fn append_integer(mut target: String, value: i64)
+{
+	if value < 0
+	{
+		target.add_byte('-')
+		append_unsigned(mut target, 0 - value as u64)
+		return
+	}
+
+	append_unsigned(mut target, value as u64)
+}
+
+private fn append_hexadecimal(mut target: String, value: u64, is_upper: bool)
+{
+	let alphabet = if is_upper { "0123456789ABCDEF" } else { "0123456789abcdef" }
+	var digits: [16]u8
+	var position = 16
+	var rest = value
+	loop
+	{
+		position -= 1
+		digits[position] = alphabet[rest & 15]
+		rest >>= 4
+		if rest == 0
+		{
+			break
+		}
+	}
+
+	target.add(digits[position..] as str)
+}
+
+private fn append_pointer(mut target: String, value: *void)
+{
+	target.add("0x")
+	append_hexadecimal(mut target, value as u64, true)
+}
+
+private fn append_boolean(mut target: String, value: bool)
+{
+	target.add(if value { "true" } else { "false" })
+}
+
+private fn pad_text(mut target: String, start: int, width: int, fill: u8)
+{
+	var count = 0
+	for index in start..target.len
+	{
+		if target.data[index] & 0xC0 != 0x80
+		{
+			count += 1
+		}
+	}
+
+	let missing = width - count
+	if missing <= 0
+	{
+		return
+	}
+
+	target.reserve(target.len + missing)
+	let has_sign = fill == '0' && start < target.len && target.data[start] == '-'
+	let position = if has_sign { start + 1 } else { start }
+	move_memory(target.data + position + missing, target.data + position, target.len - position)
+	set_memory(target.data + position, fill, missing)
+	target.len += missing
+}
+
+private fn panic_bounds(index: int, length: int, location: str) -> never
+{
+	panic_at("index {index} is outside, the length is {length}", location)
+}
+
+private fn panic_range(start: int, end: int, length: int, location: str) -> never
+{
+	panic_at("range {start}..{end} is outside, the length is {length}", location)
+}
+
+when kernel
+{
+	private const POOL_FLAG_NON_PAGED: u64 = 0x40
+	private const POOL_TAG: u32 = 0x64696B53
+	private const DEBUG_COMPONENT: u32 = 77
+	private const DEBUG_LEVEL: u32 = 0
+	private const MANUALLY_INITIATED_CRASH: u32 = 0xE2
+
+	private extern "ntoskrnl.exe"
+	{
+		fn ExAllocatePool2(flags: u64, size: u64, tag: u32) -> *void
+		fn ExFreePoolWithTag(memory: *void, tag: u32)
+		fn DbgPrintEx(component: u32, level: u32, format: *u8, ...) -> u32
+		fn KeBugCheckEx(code: u32, first: u64, second: u64, third: u64, fourth: u64) -> never
+		fn memcmp(first: *void, second: *void, size: u64) -> i32
+	}
+
+	fn heap_allocate(size: int) -> *void
+	{
+		let memory = ExAllocatePool2(POOL_FLAG_NON_PAGED, max(size, 1) as u64, POOL_TAG)
+		if memory == null
+		{
+			KeBugCheckEx(MANUALLY_INITIATED_CRASH, size as u64, 0, 0, 0)
+		}
+
+		return memory
+	}
+
+	fn heap_release(memory: *void)
+	{
+		ExFreePoolWithTag(memory, POOL_TAG)
+	}
+
+	private fn heap_resize(memory: *void, used: int, size: int) -> *void
+	{
+		let grown = heap_allocate(size)
+		if memory != null
+		{
+			copy_memory(grown, memory, used)
+			heap_release(memory)
+		}
+
+		return grown
+	}
+
+	fn write_line(text: str)
+	{
+		DbgPrintEx(DEBUG_COMPONENT, DEBUG_LEVEL, "%.*s\n", text.len as i32, text.data)
+	}
+
+	private fn append_float(mut target: String, value: f64, precision: int)
+	{
+		let scale = 1000000.0
+		let scaled = round(abs(value) * scale) as u64
+		if value < 0.0
+		{
+			target.add_byte('-')
+		}
+
+		append_unsigned(mut target, scaled / 1000000)
+		target.add_byte('.')
+		let start = target.len
+		append_unsigned(mut target, scaled % 1000000)
+		pad_text(mut target, start, 6, '0')
+	}
+
+	private fn append_short_float(mut target: String, value: f64, precision: int)
+	{
+		append_float(mut target, value, precision)
+	}
+
+	private fn panic_at(message: str, location: str) -> never
+	{
+		DbgPrintEx(DEBUG_COMPONENT, DEBUG_LEVEL, "panic at %.*s: %.*s\n", location.len as i32, location.data, message.len as i32, message.data)
+		KeBugCheckEx(MANUALLY_INITIATED_CRASH, location.data as u64, message.data as u64, 0, 0)
+	}
+}
+else
+{
+	private const STANDARD_INPUT: u32 = 0xFFFFFFF6
+	private const STANDARD_OUTPUT: u32 = 0xFFFFFFF5
+	private const STANDARD_ERROR: u32 = 0xFFFFFFF4
+	private const CODE_PAGE_UTF8: u32 = 65001
+	private const PANIC_CODE: u32 = 101
+	private const WAIT_FOREVER: u32 = 0xFFFFFFFF
+	private const FORMAT_OPTIONS: u64 = 0x24
+
+	private extern "kernel32.dll"
+	{
+		fn GetProcessHeap() -> *void
+		fn HeapAlloc(heap: *void, flags: u32, size: u64) -> *void
+		fn HeapReAlloc(heap: *void, flags: u32, memory: *void, size: u64) -> *void
+		fn HeapFree(heap: *void, flags: u32, memory: *void) -> i32
+		fn GetStdHandle(kind: u32) -> *void
+		fn WriteFile(file: *void, data: *void, size: u32, written: *u32, overlapped: *void) -> i32
+		fn ReadFile(file: *void, data: *void, size: u32, count: *u32, overlapped: *void) -> i32
+		fn SetConsoleOutputCP(page: u32) -> i32
+		fn SetConsoleCP(page: u32) -> i32
+		fn ExitProcess(code: u32) -> never
+		fn ExitThread(code: u32) -> never
+		fn CreateThread(attributes: *void, stack: u64, start: fn(*void) -> u32, argument: *void, flags: u32, id: *u32) -> *void
+		fn WaitForSingleObject(handle: *void, time: u32) -> u32
+		fn GetExitCodeThread(thread: *void, code: *u32) -> i32
+		fn CloseHandle(handle: *void) -> i32
+		fn GetCommandLineW() -> *u16
+		fn LocalFree(memory: *void) -> *void
+	}
+
+	private extern "shell32.dll"
+	{
+		fn CommandLineToArgvW(line: *u16, count: *i32) -> **u16
+	}
+
+	private extern "ntdll.dll"
+	{
+		fn memcmp(first: *void, second: *void, size: u64) -> i32
+	}
+
+	private extern "ucrtbase.dll"
+	{
+		fn __stdio_common_vsprintf(options: u64, buffer: *u8, size: u64, format: *u8, locale: *void, arguments: *void) -> i32
+		fn strtod(text: *u8, end: **u8) -> f64
+	}
+
+	private var heap: *void
+	private var live_blocks: int = 0
+	private var failed_tests: int = 0
+	private var passed_tests: int = 0
+
+	fn heap_allocate(size: int) -> *void
+	{
+		let memory = HeapAlloc(heap, 0, max(size, 1) as u64)
+		if memory == null
+		{
+			panic("out of memory")
+		}
+
+		when debug
+		{
+			atomic_add(&live_blocks, 1)
+		}
+
+		return memory
+	}
+
+	private fn heap_resize(memory: *void, used: int, size: int) -> *void
+	{
+		if memory == null
+		{
+			return heap_allocate(size)
+		}
+
+		let grown = HeapReAlloc(heap, 0, memory, size as u64)
+		if grown == null
+		{
+			panic("out of memory")
+		}
+
+		return grown
+	}
+
+	fn heap_release(memory: *void)
+	{
+		when debug
+		{
+			atomic_subtract(&live_blocks, 1)
+		}
+
+		HeapFree(heap, 0, memory)
+	}
+
+	fn get_live_blocks() -> int => atomic_load(&live_blocks)
+
+	private fn write_text(kind: u32, text: str)
+	{
+		var position = 0
+		while position < text.len
+		{
+			var written: u32 = 0
+			let size = min(text.len - position, 0x40000000) as u32
+			if WriteFile(GetStdHandle(kind), text.data + position, size, &written, null) == 0 || written == 0
+			{
+				return
+			}
+
+			position += written as int
+		}
+	}
+
+	fn write<T>(value: T)
+	{
+		write_text(STANDARD_OUTPUT, "{value}")
+	}
+
+	fn write_line(text: str)
+	{
+		write_text(STANDARD_OUTPUT, "{text}\n")
+	}
+
+	fn print_error<T>(value: T)
+	{
+		write_text(STANDARD_ERROR, "{value}\n")
+	}
+
+	fn read_line() -> String?
+	{
+		var line = String()
+		var has_input = false
+		loop
+		{
+			var code: u8 = 0
+			var count: u32 = 0
+			if ReadFile(GetStdHandle(STANDARD_INPUT), &code, 1, &count, null) == 0 || count == 0
+			{
+				break
+			}
+
+			has_input = true
+			if code == '\n'
+			{
+				break
+			}
+
+			if code != '\r'
+			{
+				line.add_byte(code)
+			}
+		}
+
+		if !has_input
+		{
+			return null
+		}
+
+		return line
+	}
+
+	fn get_arguments() -> List<String>
+	{
+		var output = List<String>()
+		var count: i32 = 0
+		let values = CommandLineToArgvW(GetCommandLineW(), &count)
+		for index in 1..count
+		{
+			output.add(String.from_wide(values[index]))
+		}
+
+		LocalFree(values)
+		return output
+	}
+
+	fn exit(code: int) -> never
+	{
+		ExitProcess(code as u32)
+	}
+
+	private fn append_format(mut target: String, format: *u8, precision: int, value: f64)
+	{
+		var buffer: [400]u8
+		var arguments: [2]u64
+		arguments[0] = precision as u64
+		arguments[1] = *(&value as *u64)
+		let length = __stdio_common_vsprintf(FORMAT_OPTIONS, &buffer as *u8, 400, format, null, &arguments)
+		if length > 0
+		{
+			target.add(buffer[..length] as str)
+		}
+	}
+
+	private fn append_shortest(mut target: String, value: f64, first: int, last: int)
+	{
+		let start = target.len
+		for precision in first..=last
+		{
+			target.truncate(start)
+			append_format(mut target, "%.*g", precision, value)
+			let parsed = strtod(target.get_pointer() + start, null)
+			let is_same = if last < 10 { parsed as f32 == value as f32 } else { parsed == value }
+			if is_same
+			{
+				break
+			}
+		}
+
+		let text = target[start..]
+		if !text.contains(".") && !text.contains("e") && !text.contains("n")
+		{
+			target.add(".0")
+		}
+	}
+
+	private fn append_float(mut target: String, value: f64, precision: int)
+	{
+		if precision >= 0
+		{
+			append_format(mut target, "%.*f", min(precision, 60), value)
+			return
+		}
+
+		append_shortest(mut target, value, 15, 17)
+	}
+
+	private fn append_short_float(mut target: String, value: f64, precision: int)
+	{
+		if precision >= 0
+		{
+			append_float(mut target, value, precision)
+			return
+		}
+
+		append_shortest(mut target, value, 6, 9)
+	}
+
+	extend str
+	{
+		fn to_float() -> f64?
+		{
+			if self.len == 0
+			{
+				return null
+			}
+
+			var copy = make_string(self)
+			var end: *u8 = null
+			let start = copy.get_pointer()
+			let value = strtod(start, &end)
+			if end != start + copy.len
+			{
+				return null
+			}
+
+			return value
+		}
+	}
+
+	private fn panic_at(message: str, location: str) -> never
+	{
+		write_text(STANDARD_ERROR, "panic at {location}: {message}\n")
+		when test
+		{
+			ExitThread(PANIC_CODE)
+		}
+		else
+		{
+			ExitProcess(PANIC_CODE)
+		}
+	}
+
+	private fn runtime_start()
+	{
+		heap = GetProcessHeap()
+		when program
+		{
+			SetConsoleOutputCP(CODE_PAGE_UTF8)
+			SetConsoleCP(CODE_PAGE_UTF8)
+		}
+	}
+
+	private fn runtime_stop(code: int) -> never
+	{
+		when debug
+		{
+			let count = live_blocks
+			if count != 0
+			{
+				print_error("memory leak: {count} blocks were never released")
+			}
+		}
+
+		ExitProcess(code as u32)
+	}
+
+	private fn invoke_test(argument: *void) -> u32
+	{
+		let body = argument as fn()
+		body()
+		return 0
+	}
+
+	private fn run_test(name: str, body: fn())
+	{
+		let before = get_live_blocks()
+		let thread = CreateThread(null, 0, invoke_test, body as *void, 0, null)
+		var code: u32 = 1
+		WaitForSingleObject(thread, WAIT_FOREVER)
+		GetExitCodeThread(thread, &code)
+		CloseHandle(thread)
+		let leaked = get_live_blocks() - before
+		if code == 0 && leaked == 0
+		{
+			passed_tests += 1
+			print("ok      {name}")
+			return
+		}
+
+		failed_tests += 1
+		if code == 0
+		{
+			print("FAILED  {name}, {leaked} blocks leaked")
+			return
+		}
+
+		print("FAILED  {name}")
+	}
+
+	private fn finish_tests() -> never
+	{
+		print("{passed_tests} passed, {failed_tests} failed")
+		ExitProcess(if failed_tests == 0 { 0 } else { 1 })
+	}
+}
+
+private fn memory_compare(first: *void, second: *void, size: u64) -> i32 => memcmp(first, second, size)
+
+fn print<T>(value: T)
+{
+	write_line("{value}")
+}

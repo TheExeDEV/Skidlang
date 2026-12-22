@@ -1,0 +1,8 @@
+import Std.Kernel
+import Std.Win32
+
+fn driver_main(driver: *DriverObject, path: *UnicodeString) -> i32
+{
+	GetTickCount64()
+	return STATUS_SUCCESS
+}

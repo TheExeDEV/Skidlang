@@ -1,0 +1,291 @@
+import Std.Time
+
+struct Body
+{
+	x: f64
+	y: f64
+	z: f64
+	vx: f64
+	vy: f64
+	vz: f64
+	mass: f64
+}
+
+class Tree
+{
+	left: Tree?
+	right: Tree?
+
+	fn get_count() -> int
+	{
+		var count = 1
+		if let left = self.left
+		{
+			count += left.get_count()
+		}
+
+		if let right = self.right
+		{
+			count += right.get_count()
+		}
+
+		return count
+	}
+}
+
+abstract class Shape
+{
+	abstract fn get_area() -> f64
+}
+
+class Circle : Shape
+{
+	radius: f64
+
+	init(radius: f64)
+	{
+		self.radius = radius
+	}
+
+	override fn get_area() -> f64 => self.radius * self.radius * 3.0
+}
+
+class Square : Shape
+{
+	side: f64
+
+	init(side: f64)
+	{
+		self.side = side
+	}
+
+	override fn get_area() -> f64 => self.side * self.side
+}
+
+fn make_tree(depth: int) -> Tree
+{
+	let tree = new Tree()
+	if depth > 0
+	{
+		tree.left = make_tree(depth - 1)
+		tree.right = make_tree(depth - 1)
+	}
+
+	return tree
+}
+
+fn get_next(state: u64) -> u64 => state * 6364136223846793005 + 1442695040888963407
+
+fn run_bodies() -> int
+{
+	var bodies = [
+		Body(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 39.47),
+		Body(4.84, -1.16, -0.10, 0.60, 2.81, -0.02, 0.037),
+		Body(8.34, 4.12, -0.40, -1.01, 1.82, 0.008, 0.011),
+		Body(12.89, -15.11, -0.22, 1.08, 0.86, -0.01, 0.0017),
+		Body(15.37, -25.91, 0.17, 0.97, 0.59, -0.03, 0.002)]
+	for step in 0..5000000
+	{
+		for i in 0..5
+		{
+			for j in i + 1..5
+			{
+				let dx = bodies[i].x - bodies[j].x
+				let dy = bodies[i].y - bodies[j].y
+				let dz = bodies[i].z - bodies[j].z
+				let square = dx * dx + dy * dy + dz * dz
+				let force = 0.01 / (square * sqrt(square))
+				bodies[i].vx -= dx * bodies[j].mass * force
+				bodies[i].vy -= dy * bodies[j].mass * force
+				bodies[i].vz -= dz * bodies[j].mass * force
+				bodies[j].vx += dx * bodies[i].mass * force
+				bodies[j].vy += dy * bodies[i].mass * force
+				bodies[j].vz += dz * bodies[i].mass * force
+			}
+		}
+
+		for i in 0..5
+		{
+			bodies[i].x += 0.01 * bodies[i].vx
+			bodies[i].y += 0.01 * bodies[i].vy
+			bodies[i].z += 0.01 * bodies[i].vz
+		}
+	}
+
+	return (bodies[0].x * 1000.0) as int
+}
+
+fn run_sieve() -> int
+{
+	let limit = 50000000
+	var marks = List<u8>()
+	marks.resize(limit + 1, 1)
+	var count = 0
+	for i in 2..=limit
+	{
+		if marks[i] == 0
+		{
+			continue
+		}
+
+		count += 1
+		var j = i * i
+		while j <= limit
+		{
+			marks[j] = 0
+			j += i
+		}
+	}
+
+	return count
+}
+
+fn run_matrix() -> int
+{
+	let size = 600
+	var a = List<f64>()
+	var b = List<f64>()
+	var c = List<f64>()
+	c.resize(size * size, 0.0)
+	for i in 0..size * size
+	{
+		a.add((i % 7) as f64)
+		b.add((i % 5) as f64)
+	}
+
+	for i in 0..size
+	{
+		for k in 0..size
+		{
+			let factor = a[i * size + k]
+			for j in 0..size
+			{
+				c[i * size + j] += factor * b[k * size + j]
+			}
+		}
+	}
+
+	return c[size * size - 1] as int
+}
+
+fn run_trees() -> int
+{
+	var total = 0
+	for i in 0..20
+	{
+		total += make_tree(17).get_count()
+	}
+
+	return total
+}
+
+fn run_sort() -> int
+{
+	var items = List<u64>()
+	var state: u64 = 1
+	for i in 0..5000000
+	{
+		state = get_next(state)
+		items.add(state >> 20)
+	}
+
+	items.sort()
+	return (items[2500000] % 1000000007) as int
+}
+
+fn run_map() -> int
+{
+	var map = Map<u64, u64>()
+	var state: u64 = 1
+	for i in 0..5000000
+	{
+		state = get_next(state)
+		let key = (state >> 40) % 1000000
+		let found = map.get(key)
+		if found != null
+		{
+			*found += 1
+		}
+		else
+		{
+			map.set(key, 1)
+		}
+	}
+
+	return map.get_count()
+}
+
+fn run_text() -> int
+{
+	var map = Map<String, int>()
+	var state: u64 = 1
+	for i in 0..2000000
+	{
+		state = get_next(state)
+		let key = "key{(state >> 40) % 100000}"
+		let found = map.get(key)
+		if found != null
+		{
+			*found += 1
+		}
+		else
+		{
+			map.set(key, 1)
+		}
+	}
+
+	return map.get_count()
+}
+
+fn run_virtual() -> int
+{
+	var shapes = List<Shape>()
+	for i in 0..1000
+	{
+		if i % 3 == 0
+		{
+			shapes.add(new Circle((i % 10) as f64))
+		}
+		else
+		{
+			shapes.add(new Square((i % 10) as f64))
+		}
+	}
+
+	var total = 0.0
+	for i in 0..100000
+	{
+		for shape in shapes
+		{
+			total += shape.get_area()
+		}
+	}
+
+	return total as int
+}
+
+fn measure(name: str, action: fn() -> int)
+{
+	var best = 1000000000.0
+	var output = 0
+	for i in 0..3
+	{
+		let watch = Stopwatch()
+		output = action()
+		best = min(best, watch.get_milliseconds())
+	}
+
+	print("{name} {best:.1} {output}")
+}
+
+fn main()
+{
+	measure("bodies", run_bodies)
+	measure("sieve", run_sieve)
+	measure("matrix", run_matrix)
+	measure("trees", run_trees)
+	measure("sort", run_sort)
+	measure("map", run_map)
+	measure("text", run_text)
+	measure("virtual", run_virtual)
+}

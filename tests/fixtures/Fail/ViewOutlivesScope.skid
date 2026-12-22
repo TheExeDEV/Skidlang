@@ -1,0 +1,11 @@
+fn main()
+{
+	var longest: str = ""
+	if longest.len == 0
+	{
+		let inner = String.from("abc")
+		longest = inner
+	}
+
+	print(longest)
+}

@@ -1,0 +1,7 @@
+fn make_text() -> String => String.from(" abc ")
+
+fn main()
+{
+	let text = make_text().trim()
+	print(text)
+}

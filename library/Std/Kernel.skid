@@ -1,0 +1,217 @@
+type Status = i32
+type DispatchHandler = fn(*DeviceObject, *Irp) -> Status
+
+const STATUS_SUCCESS: Status = 0
+const STATUS_UNSUCCESSFUL: Status = -1073741823
+const STATUS_INVALID_PARAMETER: Status = -1073741811
+const STATUS_INVALID_DEVICE_REQUEST: Status = -1073741808
+const STATUS_ACCESS_DENIED: Status = -1073741790
+const STATUS_BUFFER_TOO_SMALL: Status = -1073741789
+const STATUS_INSUFFICIENT_RESOURCES: Status = -1073741670
+
+const IRP_MJ_CREATE: int = 0
+const IRP_MJ_CLOSE: int = 2
+const IRP_MJ_READ: int = 3
+const IRP_MJ_WRITE: int = 4
+const IRP_MJ_DEVICE_CONTROL: int = 14
+
+const FILE_DEVICE_UNKNOWN: u32 = 0x22
+const FILE_DEVICE_SECURE_OPEN: u32 = 0x100
+const DO_BUFFERED_IO: u32 = 0x04
+const DO_DIRECT_IO: u32 = 0x10
+const DO_DEVICE_INITIALIZING: u32 = 0x80
+const METHOD_BUFFERED: u32 = 0
+const FILE_ANY_ACCESS: u32 = 0
+
+struct UnicodeString
+{
+	length: u16
+	maximum_length: u16
+	buffer: *u16
+}
+
+struct ListEntry
+{
+	next: *ListEntry
+	previous: *ListEntry
+}
+
+struct DriverObject
+{
+	kind: i16
+	size: i16
+	device: *DeviceObject
+	flags: u32
+	start: *void
+	driver_size: u32
+	section: *void
+	extension: *void
+	name: UnicodeString
+	hardware_database: *UnicodeString
+	fast_io: *void
+	initialize: *void
+	start_io: *void
+	unload: fn(*DriverObject)
+	handlers: [28]DispatchHandler
+}
+
+struct DeviceObject
+{
+	kind: i16
+	size: u16
+	reference_count: i32
+	driver: *DriverObject
+	next: *DeviceObject
+	attached: *DeviceObject
+	current_irp: *Irp
+	timer: *void
+	flags: u32
+	characteristics: u32
+	vpb: *void
+	extension: *void
+	device_type: u32
+	stack_size: i8
+}
+
+struct IoStatusBlock
+{
+	status: Status
+	information: u64
+}
+
+struct Irp
+{
+	kind: i16
+	size: u16
+	mdl: *void
+	flags: u32
+	system_buffer: *void
+	threads: ListEntry
+	io_status: IoStatusBlock
+	requestor_mode: i8
+	is_pending: u8
+	stack_count: i8
+	current_location: i8
+	is_cancelled: u8
+	cancel_irql: u8
+	environment: i8
+	allocation_flags: u8
+	user_status: *IoStatusBlock
+	user_event: *void
+	overlay: [2]u64
+	cancel_routine: *void
+	user_buffer: *void
+	driver_context: [4]*void
+	thread: *void
+	auxiliary_buffer: *u8
+	entries: ListEntry
+	current_stack: *IoStackLocation
+	original_file: *void
+
+	fn get_stack() -> *IoStackLocation => self.current_stack
+
+	mut fn complete(status: Status, information: int = 0) -> Status
+	{
+		self.io_status.status = status
+		self.io_status.information = information as u64
+		IofCompleteRequest(&self, 0)
+		return status
+	}
+}
+
+struct IoStackLocation
+{
+	major: u8
+	minor: u8
+	flags: u8
+	control: u8
+	parameters: [4]u64
+	device: *DeviceObject
+	file: *void
+	completion: *void
+	context: *void
+
+	fn get_output_size() -> int => self.parameters[0] as u32 as int
+	fn get_input_size() -> int => self.parameters[1] as u32 as int
+	fn get_control_code() -> u32 => self.parameters[2] as u32
+	fn get_length() -> int => self.parameters[0] as u32 as int
+}
+
+extern "ntoskrnl.exe"
+{
+	fn RtlInitUnicodeString(target: *UnicodeString, source: *u16)
+	fn IoCreateDevice(driver: *DriverObject, extension_size: u32, name: *UnicodeString, kind: u32, characteristics: u32, is_exclusive: u8, device: **DeviceObject) -> Status
+	fn IoDeleteDevice(device: *DeviceObject)
+	fn IoCreateSymbolicLink(link: *UnicodeString, device: *UnicodeString) -> Status
+	fn IoDeleteSymbolicLink(link: *UnicodeString) -> Status
+	fn IofCompleteRequest(irp: *Irp, priority: i8)
+	fn PsGetCurrentProcessId() -> *void
+	fn PsGetCurrentThreadId() -> *void
+	fn PsLookupProcessByProcessId(id: *void, process: **void) -> Status
+	fn PsCreateSystemThread(thread: **void, access: u32, attributes: *void, process: *void, client: *void, start: fn(*void), context: *void) -> Status
+	fn PsTerminateSystemThread(status: Status) -> Status
+	fn PsSetCreateProcessNotifyRoutineEx(callback: *void, is_removed: u8) -> Status
+	fn ObfDereferenceObject(object: *void) -> i64
+	fn KeDelayExecutionThread(mode: i8, is_alertable: u8, time: *i64) -> Status
+	fn KeInitializeSpinLock(lock: *u64)
+	fn KeAcquireSpinLockRaiseToDpc(lock: *u64) -> u8
+	fn KeReleaseSpinLock(lock: *u64, previous: u8)
+	fn KeInitializeEvent(event: *void, kind: i32, is_set: u8)
+	fn KeSetEvent(event: *void, increment: i32, is_waiting: u8) -> i32
+	fn KeWaitForSingleObject(object: *void, reason: i32, mode: i8, is_alertable: u8, time: *i64) -> Status
+	fn MmGetPhysicalAddress(address: *void) -> i64
+	fn MmMapIoSpaceEx(address: i64, size: u64, protect: u32) -> *void
+	fn MmUnmapIoSpace(address: *void, size: u64)
+	fn MmGetSystemRoutineAddress(name: *UnicodeString) -> *void
+	fn ProbeForRead(address: *void, size: u64, alignment: u32)
+	fn ProbeForWrite(address: *void, size: u64, alignment: u32)
+	fn ZwClose(handle: *void) -> Status
+}
+
+fn is_success(status: Status) -> bool => status >= 0
+
+fn debug_print(text: str)
+{
+	write_line(text)
+}
+
+fn make_unicode(text: *u16) -> UnicodeString
+{
+	var output = UnicodeString()
+	RtlInitUnicodeString(&output, text)
+	return output
+}
+
+fn make_control_code(kind: u32, function: u32, method: u32 = METHOD_BUFFERED, access: u32 = FILE_ANY_ACCESS) -> u32
+{
+	return (kind << 16) | (access << 14) | (function << 2) | method
+}
+
+fn wait_milliseconds(time: int)
+{
+	var interval = time * -10000
+	KeDelayExecutionThread(0, 0, &interval)
+}
+
+struct SpinLock
+{
+	private state: u64
+
+	fn lock() -> SpinGuard => SpinGuard.create(&self.state)
+}
+
+struct SpinGuard
+{
+	private state: *u64
+	private previous: u8
+
+	drop
+	{
+		if self.state != null
+		{
+			KeReleaseSpinLock(self.state, self.previous)
+		}
+	}
+
+	static fn create(state: *u64) -> SpinGuard => SpinGuard(state: state, previous: KeAcquireSpinLockRaiseToDpc(state))
+}

@@ -1,0 +1,66 @@
+import Std.Kernel
+
+const ECHO_FUNCTION: u32 = 0x800
+
+fn on_open(device: *DeviceObject, irp: *Irp) -> Status => irp.complete(STATUS_SUCCESS)
+
+fn on_control(device: *DeviceObject, irp: *Irp) -> Status
+{
+	let stack = irp.get_stack()
+	if stack.get_control_code() != make_control_code(FILE_DEVICE_UNKNOWN, ECHO_FUNCTION)
+	{
+		return irp.complete(STATUS_INVALID_DEVICE_REQUEST)
+	}
+
+	let size = stack.get_input_size()
+	if stack.get_output_size() < size
+	{
+		return irp.complete(STATUS_BUFFER_TOO_SMALL)
+	}
+
+	let bytes = irp.system_buffer as *u8
+	for index in 0..size
+	{
+		let byte = bytes[index]
+		if byte >= 'a' && byte <= 'z'
+		{
+			bytes[index] = byte - 32
+		}
+	}
+
+	return irp.complete(STATUS_SUCCESS, size)
+}
+
+fn unload(driver: *DriverObject)
+{
+	var link = make_unicode(w"\\DosDevices\\SkidEcho")
+	IoDeleteSymbolicLink(&link)
+	IoDeleteDevice(driver.device)
+	debug_print("echo driver is unloaded")
+}
+
+fn driver_main(driver: *DriverObject, path: *UnicodeString) -> Status
+{
+	var name = make_unicode(w"\\Device\\SkidEcho")
+	var link = make_unicode(w"\\DosDevices\\SkidEcho")
+	var device: *DeviceObject = null
+	let created = IoCreateDevice(driver, 0, &name, FILE_DEVICE_UNKNOWN, FILE_DEVICE_SECURE_OPEN, 0, &device)
+	if !is_success(created)
+	{
+		return created
+	}
+
+	let linked = IoCreateSymbolicLink(&link, &name)
+	if !is_success(linked)
+	{
+		IoDeleteDevice(device)
+		return linked
+	}
+
+	driver.unload = unload
+	driver.handlers[IRP_MJ_CREATE] = on_open
+	driver.handlers[IRP_MJ_CLOSE] = on_open
+	driver.handlers[IRP_MJ_DEVICE_CONTROL] = on_control
+	debug_print("echo driver is loaded")
+	return STATUS_SUCCESS
+}

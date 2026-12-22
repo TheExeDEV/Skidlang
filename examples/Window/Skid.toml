@@ -1,0 +1,9 @@
+[package]
+name = "Window"
+version = "0.1.0"
+type = "exe"
+
+[dependencies]
+
+[build]
+windowed = true

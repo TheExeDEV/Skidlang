@@ -1,0 +1,6 @@
+fn add(left: int, right: int) -> int => left + right
+
+fn main()
+{
+	print(add(1))
+}

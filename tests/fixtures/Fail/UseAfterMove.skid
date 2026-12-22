@@ -1,0 +1,6 @@
+fn main()
+{
+	let first = String.from("a")
+	let second = first
+	print(first)
+}
