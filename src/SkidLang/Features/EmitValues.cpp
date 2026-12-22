@@ -151,7 +151,7 @@ void emitter::add_cleanup(std::size_t depth)
 	}
 
 	frame.scopes = std::move(scopes);
-	frame.flow = std::move(flow);
+	set_flow(std::move(flow));
 }
 
 void emitter::apply_cleanup(const cleanupinfo& cleanup)
@@ -241,6 +241,12 @@ enumitem_state emitter::get_state(int local) const
 	return frame.flow.states[static_cast<std::size_t>(local)];
 }
 
+void emitter::set_flow(flowinfo flow)
+{
+	frame.flow = std::move(flow);
+	frame.flow.states.resize(frame.locals.size(), enumitem_state::Moved);
+}
+
 void emitter::set_merged(const flowinfo& other)
 {
 	if (!other.is_reachable)
@@ -250,9 +256,7 @@ void emitter::set_merged(const flowinfo& other)
 
 	if (!frame.flow.is_reachable)
 	{
-		std::size_t size = frame.flow.states.size();
-		frame.flow = other;
-		frame.flow.states.resize(std::max(size, other.states.size()), enumitem_state::Moved);
+		set_flow(other);
 
 		return;
 	}
@@ -335,6 +339,11 @@ valueinfo emitter::make_void() const
 
 valueinfo emitter::load(const valueinfo& value)
 {
+	if (value.type->kind == enumitem_type::Void)
+	{
+		return make_void();
+	}
+
 	if (!value.is_place || is_memory(value.type))
 	{
 		return value;

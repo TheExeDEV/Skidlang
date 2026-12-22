@@ -16,6 +16,8 @@ namespace
 namespace priv
 {
 const std::set<std::int64_t> relevant_register_sizes = {1, 2, 4, 8};
+const std::set<enumitem_declaration> relevant_owners = {
+	enumitem_declaration::Struct, enumitem_declaration::Class, enumitem_declaration::Enum, enumitem_declaration::Alias};
 constexpr std::int64_t first_slot = 2;
 constexpr std::int64_t pointer_size = 8;
 
@@ -234,6 +236,21 @@ const declarationinfo* emitter::find_exported(const std::string& name, const mod
 	const std::unordered_map<std::string, const declarationinfo*>::const_iterator found = module->symbols.find(name);
 
 	return found == module->symbols.end() || found->second->is_private ? nullptr : found->second;
+}
+
+const declarationinfo* emitter::find_qualified(const expressioninfo& source)
+{
+	if (source.kind != enumitem_expression::Member || source.items[0]->kind != enumitem_expression::Name)
+	{
+		return nullptr;
+	}
+
+	const std::string& alias = source.items[0]->text;
+	bool is_shadowed = find_local(alias) >= 0 || find_declaration(alias, frame.environment.module);
+	const moduleinfo* module = is_shadowed ? nullptr : find_module(alias, frame.environment.module);
+	const declarationinfo* declaration = module ? find_exported(source.text, module) : nullptr;
+
+	return declaration && priv::relevant_owners.contains(declaration->kind) ? declaration : nullptr;
 }
 
 bool emitter::is_accessible(enumitem_access access, const typeinfo* owner)
@@ -1084,9 +1101,10 @@ valueinfo emitter::add_member_call(const expressioninfo& expression, const typei
 			make_place(base, frame.locals[static_cast<std::size_t>(self)].address, true), *method, expression, callee.types, expected);
 	}
 
-	if (is_plain)
+	const declarationinfo* qualified = find_qualified(source);
+	if (is_plain || qualified)
 	{
-		const declarationinfo* declaration = find_declaration(source.text, frame.environment.module);
+		const declarationinfo* declaration = qualified ? qualified : find_declaration(source.text, frame.environment.module);
 		const moduleinfo* module = declaration ? nullptr : find_module(source.text, frame.environment.module);
 		if (module)
 		{
@@ -1110,10 +1128,8 @@ valueinfo emitter::add_member_call(const expressioninfo& expression, const typei
 				callee.types, std::nullopt, -1, expected);
 		}
 
-		bool is_generic = frame.environment.types.contains(source.text);
-		const std::set<enumitem_declaration> relevant_kinds = {
-			enumitem_declaration::Struct, enumitem_declaration::Class, enumitem_declaration::Enum, enumitem_declaration::Alias};
-		if (is_generic || (declaration && relevant_kinds.contains(declaration->kind)))
+		bool is_generic = !qualified && frame.environment.types.contains(source.text);
+		if (is_generic || (declaration && priv::relevant_owners.contains(declaration->kind)))
 		{
 			const typeinfo* type = is_generic ? frame.environment.types.at(source.text) : nullptr;
 			if (!is_generic && declaration->kind == enumitem_declaration::Alias)

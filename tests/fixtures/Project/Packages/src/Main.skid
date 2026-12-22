@@ -9,5 +9,7 @@ fn main()
 	print(Json.make_reader().name)
 	print(shapes.describe())
 	print(Near.describe())
+	print(Near.Distance.from(7).value)
+	print(Near.Side.Right)
 	print(Reader().name)
 }

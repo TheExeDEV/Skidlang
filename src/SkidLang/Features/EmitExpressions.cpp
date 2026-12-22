@@ -344,10 +344,11 @@ valueinfo emitter::add_member(const expressioninfo& expression, const typeinfo* 
 {
 	const expressioninfo& source = *expression.items[0];
 	bool is_plain = source.kind == enumitem_expression::Name && find_local(source.text) < 0;
-	if (is_plain)
+	const declarationinfo* qualified = find_qualified(source);
+	if (is_plain || qualified)
 	{
-		const declarationinfo* declaration = find_declaration(source.text, frame.environment.module);
-		bool is_generic = frame.environment.types.contains(source.text);
+		const declarationinfo* declaration = qualified ? qualified : find_declaration(source.text, frame.environment.module);
+		bool is_generic = !qualified && frame.environment.types.contains(source.text);
 		if (is_generic ||
 			(declaration && declaration->kind != enumitem_declaration::Global && declaration->kind != enumitem_declaration::Constant))
 		{
@@ -975,7 +976,7 @@ valueinfo emitter::add_if_expression(const expressioninfo& expression, const typ
 	frame.scopes.back().names.clear();
 	flowinfo after = frame.flow;
 	add_jump(end);
-	frame.flow = before;
+	set_flow(before);
 	add_label(second);
 	valueinfo right = add_value_block(*expression.blocks[1], expected, target, slot);
 	bool is_right_reachable = frame.flow.is_reachable;
@@ -1072,7 +1073,7 @@ valueinfo emitter::add_match(const expressioninfo& expression, const typeinfo* e
 	{
 		std::string body = make_label("arm");
 		std::string next = make_label("next");
-		frame.flow = before;
+		set_flow(before);
 		add_patterns(arm, subject, tag, body, next, covered);
 		add_label(body);
 		add_scope();
@@ -1127,8 +1128,7 @@ valueinfo emitter::add_match(const expressioninfo& expression, const typeinfo* e
 	}
 
 	add_label(end);
-	frame.flow = merged;
-	frame.flow.states.resize(frame.locals.size(), enumitem_state::Moved);
+	set_flow(merged);
 	if (!merged.is_reachable)
 	{
 		frame.scopes.pop_back();
@@ -1257,6 +1257,13 @@ void emitter::add_bindings(const matcharminfo& arm, const valueinfo& subject)
 			return;
 		}
 
+		if (variant->is_void && pattern.bindings.size() == 1)
+		{
+			add_local(pattern.bindings[0], get_simple(enumitem_type::Void), subject.text, false, true);
+
+			return;
+		}
+
 		if (variant->payload.size() != pattern.bindings.size())
 		{
 			add_failure(pattern.span,
@@ -1356,7 +1363,7 @@ valueinfo emitter::add_propagate(const expressioninfo& expression, const typeinf
 	}
 
 	add_return_value(failure);
-	frame.flow = before;
+	set_flow(before);
 	add_label(good);
 	if (local >= 0)
 	{

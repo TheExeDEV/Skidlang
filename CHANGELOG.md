@@ -8,6 +8,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - The MIT license.
 - Builds and tests on GitHub, rulesets, issue and pull request templates.
+- Static functions and enumeration values through the module name, as `Shapes.Color.Red`.
+
+### Fixed
+
+- `skid test` could stop with "cannot find module" and a cut name.
+- `unwrap` works for `Result<void, Error>`.
+- The compiler read outside an array after an `if` with variables of its own.
 
 ## [0.0.3] - 2026-12-22
 

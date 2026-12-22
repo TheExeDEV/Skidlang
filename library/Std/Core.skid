@@ -108,13 +108,12 @@ enum Result<T, E>
 		{
 			Ok(value) =>
 			{
-				let taken = read_from(&value)
-				if needs_drop<T>()
+				defer if needs_drop<T>()
 				{
 					set_memory(&self, 0, size_of<Result<T, E>>())
 				}
 
-				return taken
+				return read_from(&value)
 			}
 			Err(error) => panic("this result holds an error: {error}")
 		}

@@ -180,7 +180,6 @@ valueinfo emitter::add_read(const expressioninfo& expression, const std::vector<
 	}
 
 	const typeinfo* type = pointer.type->element;
-	std::string slot = add_slot(type);
 	valueinfo source = make_place(type, pointer.text, false);
 	if (!is_memory(type))
 	{
@@ -190,6 +189,7 @@ valueinfo emitter::add_read(const expressioninfo& expression, const std::vector<
 		return value;
 	}
 
+	std::string slot = add_slot(type);
 	set_value(slot, source);
 
 	return make_owned(type, slot);
@@ -498,7 +498,7 @@ valueinfo emitter::add_assert(const expressioninfo& expression, const std::vecto
 	}
 
 	frame.scopes.pop_back();
-	frame.flow = before;
+	set_flow(before);
 	add_label(passed);
 
 	return make_void();

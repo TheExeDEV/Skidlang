@@ -80,9 +80,11 @@ result<emptyinfo> workspace::read_modules()
 				continue;
 			}
 
+			std::filesystem::path relative = file.path().lexically_relative(directory);
+			relative.replace_extension();
 			std::string name;
 
-			for (const std::filesystem::path& part : file.path().lexically_relative(directory).replace_extension())
+			for (const std::filesystem::path& part : relative)
 			{
 				name += (name.empty() ? "" : ".") + part.string();
 			}

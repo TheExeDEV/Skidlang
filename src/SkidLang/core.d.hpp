@@ -406,6 +406,7 @@ struct variantinfo
 	std::string name;
 	std::int64_t tag = 0;
 	std::vector<fieldinfo> payload;
+	bool is_void = false;
 };
 
 struct slotinfo
@@ -912,6 +913,7 @@ private:
 
 	const declarationinfo* find_declaration(const std::string& name, const moduleinfo* module);
 	const declarationinfo* find_exported(const std::string& name, const moduleinfo* module) const;
+	const declarationinfo* find_qualified(const expressioninfo& source);
 	const moduleinfo* find_module(const std::string& alias, const moduleinfo* module) const;
 	std::optional<methodinfo> find_method(const typeinfo* type, const std::string& name, const expressioninfo* call = nullptr);
 	std::optional<methodinfo> find_extension(const typeinfo* type, const std::string& name);
@@ -979,6 +981,7 @@ private:
 	int find_local(const std::string& name) const;
 	void set_state(int local, enumitem_state state);
 	enumitem_state get_state(int local) const;
+	void set_flow(flowinfo flow);
 	void set_merged(const flowinfo& other);
 	void check_repeat(const flowinfo& start, const spaninfo& span);
 	void add_drop(const typeinfo* type, const std::string& address);

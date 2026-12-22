@@ -1,3 +1,13 @@
+fn check(is_good: bool) -> Result<void, String>
+{
+	if !is_good
+	{
+		return Err(String.from("not good"))
+	}
+
+	return Ok()
+}
+
 struct Item
 {
 	name: String
@@ -105,4 +115,6 @@ fn main()
 	let weak = other.get_weak()
 	print(shared.get_count())
 	print(weak.get_shared().is_some())
+	check(true).unwrap()
+	print(*check(false).get_error())
 }

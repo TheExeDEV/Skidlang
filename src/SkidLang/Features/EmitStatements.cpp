@@ -288,7 +288,7 @@ void emitter::add_if(const statementinfo& statement)
 	bool has_temporaries = !frame.scopes.back().cleanups.empty();
 	flowinfo after = frame.flow;
 	add_jump(end);
-	frame.flow = before;
+	set_flow(before);
 	add_label(second);
 	if (statement.blocks.size() > 1)
 	{
@@ -354,7 +354,7 @@ void emitter::add_while(const statementinfo& statement)
 	std::vector<flowinfo> breaks = add_loop_body(*statement.blocks[0], end, repeat, before, frame.scopes.size() - 1);
 	std::vector<cleanupinfo> cleanups = frame.scopes.back().cleanups;
 	add_label(repeat);
-	frame.flow = tested;
+	set_flow(tested);
 
 	for (std::size_t index = cleanups.size(); index > 0; --index)
 	{
@@ -363,13 +363,12 @@ void emitter::add_while(const statementinfo& statement)
 
 	add_jump(start);
 	add_label(leave);
-	frame.flow = tested;
+	set_flow(tested);
 	rem_scope();
 	add_jump(end);
 	add_label(end);
-	frame.flow = tested;
+	set_flow(tested);
 	frame.flow.is_reachable = before.is_reachable && !is_endless;
-	frame.flow.states.resize(frame.locals.size(), enumitem_state::Moved);
 
 	for (const flowinfo& flow : breaks)
 	{
@@ -561,8 +560,7 @@ void emitter::add_range_loop(const statementinfo& statement)
 	add_code(std::format("store {} {}, ptr {}", llvm, add_value(std::format("add{} {} {}, {}", flags, llvm, latest, distance)), counter));
 	add_jump(start);
 	add_label(end);
-	frame.flow = before;
-	frame.flow.states.resize(frame.locals.size(), enumitem_state::Moved);
+	set_flow(before);
 
 	for (const flowinfo& flow : breaks)
 	{
@@ -612,8 +610,7 @@ void emitter::add_slice_loop(const statementinfo& statement, const valueinfo& vi
 	add_code(std::format("store i64 {}, ptr {}", add_value(std::format("add nsw i64 {}, 1", latest)), counter));
 	add_jump(start);
 	add_label(end);
-	frame.flow = before;
-	frame.flow.states.resize(frame.locals.size(), enumitem_state::Moved);
+	set_flow(before);
 
 	for (const flowinfo& flow : breaks)
 	{
@@ -672,8 +669,7 @@ void emitter::add_iterator_loop(const statementinfo& statement, const valueinfo&
 	frame.scopes.pop_back();
 	add_jump(end);
 	add_label(end);
-	frame.flow = before;
-	frame.flow.states.resize(frame.locals.size(), enumitem_state::Moved);
+	set_flow(before);
 
 	for (const flowinfo& flow : breaks)
 	{

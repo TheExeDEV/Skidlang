@@ -541,6 +541,7 @@ void emitter::set_enum_layout(const typeinfo* type, layoutinfo& layout)
 			}
 		}
 
+		variant.is_void = variant.payload.empty() && syntax.payload.size() == 1;
 		payload_size = std::max(payload_size, payload.size);
 		payload_alignment = std::max(payload_alignment, payload.alignment);
 		layout.has_payload = layout.has_payload || !variant.payload.empty();

@@ -1,1 +1,14 @@
+struct Distance
+{
+	value: int
+
+	static fn from(value: int) -> Distance => Distance(value: value)
+}
+
+enum Side
+{
+	Left
+	Right
+}
+
 fn describe() -> str => "near"
