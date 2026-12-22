@@ -49,6 +49,11 @@ fn check_registry()
 		print(key.get_bytes("bytes").unwrap())
 		print("{key.get_text("number").is_none()} {key.get_number("missing").is_none()}")
 		print(key.list_values().len)
+		let pattern = "%OS%".to_wide()
+		let size = (pattern.len + 1) * 2
+		print(RegSetValueExW(key.get_handle(), "pattern".to_wide().data, 0, REG_EXPAND_SZ, pattern.data as *u8, size as u32))
+		print(key.get_text("pattern").unwrap())
+		print(key.remove_value("pattern"))
 		print(key.remove_value("text"))
 		print(key.list_values().len)
 	}
